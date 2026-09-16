@@ -30,3 +30,12 @@ bin/
 
 ### Mac OS ###
 .DS_Store
+
+# 忽略上传产生的业务文件
+uploads/
+
+# 忽略 HTTP Client 产生的临时测试响应
+*.json
+.idea/httpRequests/
+
+target/

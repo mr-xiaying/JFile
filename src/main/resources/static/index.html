@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>JFile - 极简文件控制台</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        body { background-color: #0f172a; color: #f8fafc; display: flex; justify-content: center; padding: 40px 20px; }
+        .container { width: 100%; max-width: 680px; background: #1e293b; border-radius: 12px; padding: 32px; box-shadow: 0 10px 25px rgba(0,0,0,0.5); border: 1px solid #334155; }
+        h1 { font-size: 24px; margin-bottom: 24px; color: #38bdf8; display: flex; align-items: center; gap: 8px; }
+        .drop-zone { border: 2px dashed #475569; border-radius: 8px; padding: 40px 20px; text-align: center; cursor: pointer; transition: all 0.2s ease; background: #0f172a; }
+        .drop-zone.dragover { border-color: #38bdf8; background: #1e293b; }
+        .drop-zone p { color: #94a3b8; font-size: 15px; }
+        .progress-bar-container { width: 100%; background: #334155; border-radius: 6px; height: 10px; margin-top: 20px; overflow: hidden; display: none; }
+        .progress-bar { width: 0%; height: 100%; background: #38bdf8; transition: width 0.2s; }
+        .status-box { margin-top: 20px; padding: 14px; border-radius: 6px; font-size: 14px; display: none; word-break: break-all; }
+        .status-success { background: #064e3b; color: #34d399; border: 1px solid #059669; }
+        .status-info { background: #1e3a8a; color: #93c5fd; border: 1px solid #2563eb; }
+        .status-error { background: #7f1d1d; color: #f87171; border: 1px solid #dc2626; }
+        .meta-info { margin-top: 8px; font-size: 12px; line-height: 1.6; color: #cbd5e1; }
+        .btn-group { margin-top: 12px; display: flex; gap: 10px; }
+        .btn { padding: 6px 14px; border-radius: 4px; text-decoration: none; font-size: 13px; font-weight: 500; cursor: pointer; display: inline-block; }
+        .btn-preview { background: #0284c7; color: white; border: none; }
+        .btn-download { background: #059669; color: white; border: none; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>JFile 传输控制台</h1>
+
+    <div class="drop-zone" id="dropZone">
+        <p>拖拽文件至此处，或 <span style="color: #38bdf8; text-decoration: underline;">点击选择文件</span></p>
+        <input type="file" id="fileInput" style="display: none;">
+    </div>
+
+    <div class="progress-bar-container" id="progressContainer">
+        <div class="progress-bar" id="progressBar"></div>
+    </div>
+
+    <div class="status-box" id="statusBox"></div>
+</div>
+
+<script>
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const progressContainer = document.getElementById('progressContainer');
+    const progressBar = document.getElementById('progressBar');
+    const statusBox = document.getElementById('statusBox');
+
+    dropZone.addEventListener('click', () => fileInput.click());
+    dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('dragover');
+        if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener('change', () => {
+        if (fileInput.files.length) handleFile(fileInput.files[0]);
+    });
+
+    // 计算前端文件 SHA-256
+    async function calculateSHA256(file) {
+        showStatus('info', '正在本地计算 SHA-256 指纹...');
+        const buffer = await file.arrayBuffer();
+        const hashBuffer = await crypto.subtle.digest('SHA-256', buffer);
+        const hashArray = Array.from(new Uint8Array(hashBuffer));
+        return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    async function handleFile(file) {
+        try {
+            // 1. 本地算哈希
+            const hash = await calculateSHA256(file);
+            showStatus('info', `指纹计算完毕：${hash}，正在检查秒传...`);
+
+            // 2. 秒传校验请求
+            const checkRes = await fetch(`/api/files/check?hash=${hash}`);
+            const checkData = await checkRes.json();
+
+            if (checkData.exists) {
+                renderResult('秒传成功（命中云端指纹，未消耗网络流量）', checkData.fileName, checkData.fileSize, hash);
+                return;
+            }
+
+            // 3. 秒传未命中，执行真实流式上传
+            showStatus('info', '云端无匹配指纹，正在通过 HTTP 流式上传...');
+            uploadActualFile(file, hash);
+
+        } catch (err) {
+            showStatus('error', `处理失败: ${err.message}`);
+        }
+    }
+
+    function uploadActualFile(file, hash) {
+        progressContainer.style.display = 'block';
+        progressBar.style.width = '0%';
+
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', '/api/files/upload');
+
+        xhr.upload.onprogress = (e) => {
+            if (e.lengthComputable) {
+                const percent = Math.round((e.loaded / e.total) * 100);
+                progressBar.style.width = percent + '%';
+            }
+        };
+
+        xhr.onload = () => {
+            progressContainer.style.display = 'none';
+            if (xhr.status === 200) {
+                const res = JSON.parse(xhr.responseText);
+                renderResult('上传成功（物理落盘完毕）', res.fileName, res.fileSize, res.fileHash);
+            } else {
+                showStatus('error', `上传出错：HTTP ${xhr.status}`);
+            }
+        };
+
+        xhr.onerror = () => {
+            progressContainer.style.display = 'none';
+            showStatus('error', '网络请求失败');
+        };
+
+        const formData = new FormData();
+        formData.append('file', file);
+        xhr.send(formData);
+    }
+
+    function renderResult(title, name, size, hash) {
+        statusBox.className = 'status-box status-success';
+        statusBox.style.display = 'block';
+        statusBox.innerHTML = `
+            <strong>${title}</strong>
+            <div class="meta-info">
+                <div>文件名称：${name}</div>
+                <div>文件大小：${size}</div>
+                <div>哈希校验：${hash}</div>
+            </div>
+            <div class="btn-group">
+                <a class="btn btn-preview" href="/api/files/download/${encodeURIComponent(name)}" target="_blank">在线预览</a>
+                <a class="btn btn-download" href="/api/files/download/${encodeURIComponent(name)}?download=true">直接下载</a>
+            </div>
+        `;
+    }
+
+    function showStatus(type, msg) {
+        statusBox.className = `status-box status-${type}`;
+        statusBox.style.display = 'block';
+        statusBox.innerText = msg;
+    }
+</script>
+
+</body>
+</html>

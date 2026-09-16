@@ -14,7 +14,9 @@ import java.util.List;
 import java.io.InputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import org.springframework.stereotype.Service;
 
+@Service
 public class FileManager {
 
     /**
