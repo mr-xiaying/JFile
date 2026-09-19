@@ -1,6 +1,6 @@
 package com.jfile;
 
-import com.jfile.file.FileManager;
+import com.jfile.controller.FileManager;
 
 import java.io.IOException;
 import java.nio.file.FileAlreadyExistsException;

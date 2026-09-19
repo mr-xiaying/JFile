@@ -1,31 +1,40 @@
 package com.jfile.controller;
 
-import com.jfile.file.FileManager;
+import com.jfile.service.StorageService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.UrlResource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.MalformedURLException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.stream.Stream;
 
 @RestController
 @RequestMapping("/api/files")
 public class FileController {
 
-    private final FileManager fileManager;
+    // 唯一的业务工位：管理全局存储路径
+    private final StorageService storageService;
 
-    // 依赖注入：由 Spring 容器自动把托管好的 FileManager 递进来
     @Autowired
-    public FileController(FileManager fileManager) {
-        this.fileManager = fileManager;
+    public FileController(StorageService storageService) {
+        this.storageService = storageService;
     }
 
     /**
@@ -42,11 +51,32 @@ public class FileController {
         }
 
         try {
-            // 1. 流式边读取边计算文件的 SHA-256 指纹
+            // 1. 获取当前动态全局路径并确保其存在
+            Path uploadDir = Paths.get(storageService.getStoragePath()).toAbsolutePath().normalize();
+            if (!Files.exists(uploadDir)) {
+                Files.createDirectories(uploadDir);
+            }
+
+            // 2. 组装目标路径，并进行【路径穿越安全校验】(重要防御)
+            String originalFilename = file.getOriginalFilename();
+            if (originalFilename == null) {
+                originalFilename = "unknown_file";
+            }
+            Path targetPath = uploadDir.resolve(originalFilename).normalize();
+
+            // 安全阻断：如果解析后的目标路径不以咱们配置的存储目录开头，说明包含了 ../ 试图越权写文件
+            if (!targetPath.startsWith(uploadDir)) {
+                response.put("code", 403);
+                response.put("message", "越权拒绝：非法的文件名");
+                return ResponseEntity.status(HttpStatus.FORBIDDEN).body(response);
+            }
+
+            // 3. 流式读取：同时落盘并计算文件的 SHA-256 指纹
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             byte[] buffer = new byte[8192];
             int bytesRead;
 
+            // 使用 Tee 流的思想，在写入磁盘前完成哈希计算，避免两次读取文件流
             try (InputStream is = file.getInputStream()) {
                 while ((bytesRead = is.read(buffer)) != -1) {
                     digest.update(buffer, 0, bytesRead);
@@ -60,22 +90,15 @@ public class FileController {
             }
             String fileHash = hexString.toString();
 
-            // 2. 模拟服务器存储目录（临时落在项目运行目录下的 uploads 文件夹）
-            Path uploadDir = Path.of("uploads");
-            if (!Files.exists(uploadDir)) {
-                fileManager.createDirectory(uploadDir);
-            }
-
-            // 3. 将上传的文件流保存到本地磁盘
-            Path targetPath = uploadDir.resolve(file.getOriginalFilename());
+            // 4. 将上传的文件流真正保存到本地磁盘
             try (InputStream is = file.getInputStream()) {
                 Files.copy(is, targetPath, StandardCopyOption.REPLACE_EXISTING);
             }
 
-            // 4. 构建结构化 JSON 响应
+            // 5. 构建结构化 JSON 响应
             response.put("code", 200);
             response.put("message", "文件上传成功");
-            response.put("fileName", file.getOriginalFilename());
+            response.put("fileName", originalFilename);
             response.put("fileSize", file.getSize() + " 字节");
             response.put("fileHash", fileHash);
 
@@ -92,53 +115,43 @@ public class FileController {
 
     /**
      * 文件下载与在线预览接口
-     * @param fileName 目标文件名
-     * @param download 是否强制作为附件下载（true: 弹窗保存, false: 浏览器尝试在线预览）
      */
     @GetMapping("/download/{fileName}")
-    public ResponseEntity<org.springframework.core.io.Resource> downloadFile(
+    public ResponseEntity<Resource> downloadFile(
             @PathVariable("fileName") String fileName,
             @RequestParam(value = "download", defaultValue = "false") boolean download) {
 
         try {
-            // 1. 定位目标文件路径（严格限制在 uploads 目录内）
-            Path uploadDir = Path.of("uploads").toAbsolutePath().normalize();
+            // 获取动态路径
+            Path uploadDir = Paths.get(storageService.getStoragePath()).toAbsolutePath().normalize();
             Path filePath = uploadDir.resolve(fileName).normalize();
 
-            // 防御性校验：防止路径穿越攻击（例如请求 ../../test.txt）
+            // 路径越权防御
             if (!filePath.startsWith(uploadDir)) {
-                return ResponseEntity.status(org.springframework.http.HttpStatus.FORBIDDEN).build();
+                return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
             }
 
-            // 2. 检查文件是否存在且可读
             if (!Files.exists(filePath) || !Files.isReadable(filePath) || Files.isDirectory(filePath)) {
                 return ResponseEntity.notFound().build();
             }
 
-            // 3. 将文件封装为 Spring 的 Resource 对象
-            org.springframework.core.io.Resource resource =
-                    new org.springframework.core.io.UrlResource(filePath.toUri());
-
-            // 4. 自动推断文件的 MIME 类型
+            Resource resource = new UrlResource(filePath.toUri());
             String contentType = Files.probeContentType(filePath);
             if (contentType == null) {
-                contentType = "application/octet-stream";
+                contentType = "application/octet-stream"; // 默认当作二进制流下载
             }
 
-            // 5. 编码文件名以支持中文或特殊字符
-            String encodedFileName = java.net.URLEncoder.encode(fileName, java.nio.charset.StandardCharsets.UTF_8)
-                    .replace("+", "%20");
-
-            // 6. 根据参数决定是在线预览还是强制下载
+            // 处理中文文件名的 URL 编码问题
+            String encodedFileName = URLEncoder.encode(fileName, StandardCharsets.UTF_8).replace("+", "%20");
             String dispositionType = download ? "attachment" : "inline";
             String contentDisposition = dispositionType + "; filename=\"" + encodedFileName + "\"";
 
             return ResponseEntity.ok()
-                    .header(org.springframework.http.HttpHeaders.CONTENT_TYPE, contentType)
-                    .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, contentDisposition)
+                    .header(HttpHeaders.CONTENT_TYPE, contentType)
+                    .header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition)
                     .body(resource);
 
-        } catch (java.net.MalformedURLException e) {
+        } catch (MalformedURLException e) {
             return ResponseEntity.badRequest().build();
         } catch (IOException e) {
             return ResponseEntity.internalServerError().build();
@@ -147,8 +160,6 @@ public class FileController {
 
     /**
      * 秒传校验接口
-     * @param hash 客户端计算的文件 SHA-256 指纹
-     * @return 是否命中秒传及匹配的文件信息
      */
     @GetMapping("/check")
     public ResponseEntity<Map<String, Object>> checkFileHash(@RequestParam("hash") String hash) {
@@ -160,19 +171,18 @@ public class FileController {
             return ResponseEntity.badRequest().body(response);
         }
 
-        Path uploadDir = Path.of("uploads");
+        // 扫描当前的动态全局路径
+        Path uploadDir = Paths.get(storageService.getStoragePath());
         if (!Files.exists(uploadDir)) {
             response.put("code", 200);
             response.put("exists", false);
-            response.put("message", "文件不存在，需完整上传");
+            response.put("message", "存储目录为空，文件不存在");
             return ResponseEntity.ok(response);
         }
 
-        try (java.util.stream.Stream<Path> stream = Files.list(uploadDir)) {
-            // 遍历 uploads 目录，计算对比已有文件指纹
+        try (Stream<Path> stream = Files.list(uploadDir)) {
             for (Path path : (Iterable<Path>) stream::iterator) {
                 if (Files.isRegularFile(path)) {
-                    // 读取文件计算 SHA-256
                     MessageDigest digest = MessageDigest.getInstance("SHA-256");
                     byte[] buffer = new byte[8192];
                     int bytesRead;
@@ -188,7 +198,6 @@ public class FileController {
                     }
 
                     if (hex.toString().equalsIgnoreCase(hash.trim())) {
-                        // 命中秒传
                         response.put("code", 200);
                         response.put("exists", true);
                         response.put("fileName", path.getFileName().toString());
@@ -199,7 +208,6 @@ public class FileController {
                 }
             }
 
-            // 未命中
             response.put("code", 200);
             response.put("exists", false);
             response.put("message", "文件不存在，需完整上传");

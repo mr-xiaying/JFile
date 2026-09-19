@@ -1,4 +1,4 @@
-package com.jfile.file;
+package com.jfile.controller;
 
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
