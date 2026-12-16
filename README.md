@@ -1,7 +1,43 @@
 # JFile
 
+[![CI](https://github.com/mr-xiaying/JFile/actions/workflows/ci.yml/badge.svg)](https://github.com/mr-xiaying/JFile/actions/workflows/ci.yml)
+![Java 17](https://img.shields.io/badge/Java-17-18181B)
+![Spring Boot 3.2](https://img.shields.io/badge/Spring%20Boot-3.2-18181B)
+![React](https://img.shields.io/badge/React-19-18181B)
+![SQLite](https://img.shields.io/badge/SQLite-18181B)
+![License MIT](https://img.shields.io/badge/License-MIT-FF4F00)
+
 局域网零配置极速闪传 + 跨端实时剪贴板 + 临时云盘。
 单个 JAR 一键启动，手机/电脑浏览器打开即用，无需安装客户端、无需注册账号。
+
+## Screenshots / 界面预览
+
+| 桌面端 | 手机端 |
+|---|---|
+| ![Desktop](docs/images/desktop.png) | ![Mobile](docs/images/mobile.png) |
+
+## 核心亮点
+
+| 亮点 | 说明 |
+|---|---|
+| 单 JAR 零配置启动 | 前端构建产物打包进 Spring Boot 静态资源，`java -jar` 即完整服务，运行时不需要 Node、不需要数据库服务 |
+| 内容寻址存储 | 文件按 SHA-256 落盘 `blobs/aa/bb/<hash>`，原始文件名只存元数据，路径穿越与同名覆盖从根源上不存在，相同内容只存一份 |
+| 6 位 PIN 配对 | 新设备输入主机控制台的 PIN 完成配对，HttpOnly 会话 Cookie + 失败限速；管理接口仅 localhost，写操作自定义请求头防 CSRF，Host 白名单防 DNS 重绑定 |
+| SSE 跨端实时同步 | 文件与剪贴板变更经 Server-Sent Events 实时推送，所有已配对设备自动刷新，无须手动 F5 |
+| 单遍流式传输 | 原始请求体边写临时文件边算哈希，256KB 缓冲常量内存；下载支持 Range 断点续传，大文件不爆内存 |
+| 容量与生命周期 | 单文件上限 + 总配额（含并发预留）+ TTL 过期自动清理 + 孤儿文件清扫，磁盘不会被传满 |
+| 安全预览 | 仅图片/音视频/PDF/纯文本允许在线预览，HTML/SVG 强制下载，杜绝存储型 XSS |
+
+```text
+  手机 / 平板 / 电脑浏览器
+        │  PIN 配对 · HttpOnly Cookie · SSE 实时推送
+        ▼
+┌──────────────────────────────────────────────┐
+│  JFile 单 JAR (Spring Boot 3.2 / Java 17)     │
+│  React 前端（静态资源） + /api/v2 REST + SSE   │
+│  内容寻址 blobs/  ·  SQLite 元数据  ·  TTL 清理 │
+└──────────────────────────────────────────────┘
+```
 
 ## 快速开始
 
@@ -83,7 +119,7 @@ jfile-data/
 
 ## 技术栈
 
-Java 17 · Spring Boot 3.2.5 · SQLite (sqlite-jdbc) · JUnit 5
+Java 17 · Spring Boot 3.2.5 · SQLite (sqlite-jdbc) · JUnit 5 · React 19 · TypeScript · Vite · Tailwind CSS
 
 ## 前端开发
 
@@ -117,3 +153,7 @@ java -jar target/JFile-2.0.0-SNAPSHOT.jar
 #    再传同一文件应提示秒传。剪贴板页 Ctrl+V 粘贴截图应自动上传并同步。
 # 5. 上传 evil.html 后点击应强制下载而非在线打开（预览白名单生效）。
 ```
+
+## License
+
+[MIT](LICENSE) © 2026 mr-xiaying
