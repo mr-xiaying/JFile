@@ -45,3 +45,6 @@ jfile-data/
 *.db-journal
 *.db-wal
 *.db-shm
+
+# 前端依赖（构建产物在 src/main/resources/static，随 JAR 提交）
+frontend/node_modules/

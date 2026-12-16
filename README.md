@@ -84,3 +84,36 @@ jfile-data/
 ## 技术栈
 
 Java 17 · Spring Boot 3.2.5 · SQLite (sqlite-jdbc) · JUnit 5
+
+## 前端开发
+
+前端源码在 `frontend/`（React + TypeScript + Vite + Tailwind CSS + lucide-react），
+构建产物直接输出到 `src/main/resources/static/` 并随仓库提交，
+所以只跑后端也能拿到完整界面；改前端时：
+
+```bash
+cd frontend
+npm install
+npm run dev    # 开发模式，/api 自动代理到 localhost:8080（需先启动后端）
+npm run build  # 产物写入 ../src/main/resources/static，重新打包 JAR 即生效
+```
+
+一键启动脚本：Windows 双击 `start.bat`，Linux/macOS 运行 `./start.sh`，
+没有 JAR 时会自动先 `mvn -DskipTests package`，启动参数透传（如 `./start.sh --jfile.pin=123456`）。
+
+## 验证步骤
+
+```bash
+# 1. 后端编译与测试（22 个 JUnit 测试）
+mvn clean package
+
+# 2. 启动（控制台打印局域网地址与配对 PIN）
+java -jar target/JFile-2.0.0-SNAPSHOT.jar
+# 或 ./start.sh / start.bat
+
+# 3. 本机打开 http://localhost:8080 应免配对直接进主页；
+#    手机连同一 Wi-Fi，扫页面右上角「扫码连接」二维码，输入 PIN 配对。
+# 4. 传一个文件：观察进度/速率/ETA，另一台设备列表应经 SSE 实时刷新；
+#    再传同一文件应提示秒传。剪贴板页 Ctrl+V 粘贴截图应自动上传并同步。
+# 5. 上传 evil.html 后点击应强制下载而非在线打开（预览白名单生效）。
+```
