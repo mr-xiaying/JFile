@@ -45,11 +45,21 @@ public class AuthService {
     private final String pin;
     private final Map<String, FailureRecord> failures = new ConcurrentHashMap<>();
 
+    /** 二维码配对令牌有效期：够全班扫码，又不至于截图长期有效。 */
+    private static final Duration QR_TOKEN_TTL = Duration.ofMinutes(10);
+    /** 当前二维码令牌的哈希与过期时间（内存态，重启即失效；只存哈希）。 */
+    private volatile String qrTokenHash;
+    private volatile Instant qrTokenExpiresAt;
+
     private record FailureRecord(int count, Instant firstFailureAt, Instant lockedUntil) {
     }
 
     /** 配对结果：会话令牌明文（只进 Cookie）+ 设备名 + 过期时间。 */
     public record PairResult(String token, String deviceName, Instant expiresAt) {
+    }
+
+    /** 二维码配对令牌：明文只进二维码，服务端只留哈希。 */
+    public record QrToken(String token, Instant expiresAt) {
     }
 
     public AuthService(JFileProperties properties, SessionRepository sessions) {
@@ -82,10 +92,7 @@ public class AuthService {
      */
     public PairResult pair(String clientIp, String pinInput, String deviceName) {
         Instant now = Instant.now();
-        FailureRecord record = failures.get(clientIp);
-        if (record != null && record.lockedUntil() != null && record.lockedUntil().isAfter(now)) {
-            throw ApiException.tooManyRequests("配对失败次数过多，请稍后再试");
-        }
+        checkNotLocked(clientIp, now);
         boolean matches = pinInput != null && MessageDigest.isEqual(
                 pin.getBytes(StandardCharsets.UTF_8),
                 pinInput.trim().getBytes(StandardCharsets.UTF_8));
@@ -94,6 +101,51 @@ public class AuthService {
             throw ApiException.unauthorized("PIN 不正确");
         }
         failures.remove(clientIp);
+        return createSession(deviceName, now);
+    }
+
+    /**
+     * 签发新的二维码配对令牌（扫码即配对，免输 PIN）。
+     * 每次签发都会轮换：旧二维码立即作废，截图转发出去也用不了。
+     * 有效期内可多次使用，方便班长把二维码发群里全班扫。
+     */
+    public QrToken issueQrToken() {
+        byte[] tokenBytes = new byte[24];
+        random.nextBytes(tokenBytes);
+        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(tokenBytes);
+        Instant expiresAt = Instant.now().plus(QR_TOKEN_TTL);
+        qrTokenHash = hashToken(token);
+        qrTokenExpiresAt = expiresAt;
+        return new QrToken(token, expiresAt);
+    }
+
+    /** 用二维码令牌配对：校验哈希与有效期，失败同样计入 IP 速率限制。 */
+    public PairResult pairWithQrToken(String clientIp, String tokenInput, String deviceName) {
+        Instant now = Instant.now();
+        checkNotLocked(clientIp, now);
+        boolean matches = tokenInput != null
+                && qrTokenHash != null
+                && qrTokenExpiresAt != null
+                && qrTokenExpiresAt.isAfter(now)
+                && MessageDigest.isEqual(
+                        qrTokenHash.getBytes(StandardCharsets.UTF_8),
+                        hashToken(tokenInput.trim()).getBytes(StandardCharsets.UTF_8));
+        if (!matches) {
+            registerFailure(clientIp, now);
+            throw ApiException.unauthorized("二维码已过期，请重新扫码或输入 PIN");
+        }
+        failures.remove(clientIp);
+        return createSession(deviceName, now);
+    }
+
+    private void checkNotLocked(String clientIp, Instant now) {
+        FailureRecord record = failures.get(clientIp);
+        if (record != null && record.lockedUntil() != null && record.lockedUntil().isAfter(now)) {
+            throw ApiException.tooManyRequests("配对失败次数过多，请稍后再试");
+        }
+    }
+
+    private PairResult createSession(String deviceName, Instant now) {
         byte[] tokenBytes = new byte[32];
         random.nextBytes(tokenBytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(tokenBytes);

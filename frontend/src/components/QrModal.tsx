@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import QRCode from 'react-qr-code';
-import { X } from 'lucide-react';
+import { RefreshCw, X } from 'lucide-react';
+import { api } from '../api';
 import type { SystemInfo } from '../types';
 
 interface Props {
@@ -12,7 +13,23 @@ interface Props {
 export default function QrModal({ info, onClose }: Props) {
   const addresses = info?.addresses ?? [];
   const [selected, setSelected] = useState(0);
+  const [pairToken, setPairToken] = useState<string | null>(null);
   const current = addresses[Math.min(selected, Math.max(addresses.length - 1, 0))];
+
+  // 打开弹窗即签发新令牌（旧二维码作废）；令牌进 URL 片段，扫码自动配对免输 PIN
+  const refreshToken = () => {
+    api
+      .qrToken()
+      .then((data) => setPairToken(data.token))
+      .catch(() => setPairToken(null));
+  };
+  useEffect(refreshToken, []);
+
+  const qrValue = current
+    ? pairToken
+      ? `${current.url}#pair=${pairToken}`
+      : current.url
+    : '';
 
   return (
     <div
@@ -38,12 +55,20 @@ export default function QrModal({ info, onClose }: Props) {
         {current ? (
           <>
             <div className="mt-5 flex justify-center border border-[#E4E4E7] bg-white p-5">
-              <QRCode value={current.url} size={208} fgColor="#18181B" bgColor="#FFFFFF" />
+              <QRCode value={qrValue} size={208} fgColor="#18181B" bgColor="#FFFFFF" />
             </div>
             <p className="num mt-4 text-center text-sm font-semibold break-all">{current.url}</p>
             <p className="mt-1.5 text-center text-xs leading-relaxed text-[#71717A]">
-              手机连接同一 Wi-Fi 后扫码打开，再输入主机控制台的 PIN 码配对
+              手机连接同一 Wi-Fi 后扫码，自动配对直接进入，无需输入 PIN
             </p>
+            <button
+              type="button"
+              onClick={refreshToken}
+              className="num mx-auto mt-3 flex items-center gap-1.5 text-[11px] text-[#71717A] hover:text-[#FF4F00]"
+            >
+              <RefreshCw size={12} strokeWidth={1.5} />
+              刷新二维码（旧码立即作废 · 10 分钟有效）
+            </button>
             {addresses.length > 1 && (
               <div className="mt-4 flex flex-wrap justify-center gap-1.5">
                 {addresses.map((addr, i) => (
