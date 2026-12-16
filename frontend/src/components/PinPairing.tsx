@@ -129,7 +129,7 @@ export default function PinPairing({ onPaired, toast }: Props) {
   );
 }
 
-function guessDeviceName(): string {
+export function guessDeviceName(): string {
   const ua = navigator.userAgent;
   if (/iPhone/i.test(ua)) return 'iPhone';
   if (/iPad/i.test(ua)) return 'iPad';

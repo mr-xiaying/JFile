@@ -62,6 +62,23 @@ class AuthServiceTest {
     }
 
     @Test
+    void qrTokenPairsWithoutPinAndRotates() {
+        AuthService.QrToken first = authService.issueQrToken();
+        AuthService.PairResult result =
+                authService.pairWithQrToken("192.168.1.30", first.token(), "扫码手机");
+        assertEquals("扫码手机", authService.authenticate(result.token()).orElseThrow());
+
+        // 有效期内可多人扫码（班长发群里全班扫）
+        authService.pairWithQrToken("192.168.1.31", first.token(), "同学手机");
+
+        // 轮换后旧二维码立即作废
+        AuthService.QrToken second = authService.issueQrToken();
+        assertThrows(ApiException.class,
+                () -> authService.pairWithQrToken("192.168.1.32", first.token(), "截图转发者"));
+        authService.pairWithQrToken("192.168.1.32", second.token(), "正常扫码");
+    }
+
+    @Test
     void invalidConfiguredPinFailsFast() {
         JFileProperties bad = new JFileProperties();
         bad.setPin("abc");

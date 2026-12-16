@@ -8,7 +8,7 @@ import type {
   UploadTask,
 } from './types';
 import Header, { type Tab } from './components/Header';
-import PinPairing from './components/PinPairing';
+import PinPairing, { guessDeviceName } from './components/PinPairing';
 import FilesPanel from './components/FilesPanel';
 import ClipboardPanel from './components/ClipboardPanel';
 import QrModal from './components/QrModal';
@@ -65,14 +65,31 @@ export default function App() {
     await Promise.allSettled([refreshFiles(), refreshClipboard(), refreshInfo()]);
   }, [refreshFiles, refreshClipboard, refreshInfo]);
 
-  // 初始鉴权探测：本机免配对直接进主页，未配对显示 PIN 页
+  // 初始鉴权探测：扫码链接带 #pair=令牌 时自动配对；本机免配对；未配对显示 PIN 页
   useEffect(() => {
     onUnauthorized(() => setAuthState('pairing'));
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const pairToken = hash.get('pair');
+    if (pairToken) {
+      // 令牌用完即从地址栏抹掉，避免截图/分享时泄露
+      window.history.replaceState(null, '', window.location.pathname);
+      api
+        .pairQr(pairToken, guessDeviceName())
+        .then(() => {
+          toast('success', '扫码配对成功');
+          setAuthState('ready');
+        })
+        .catch((e: unknown) => {
+          toast('error', e instanceof Error ? e.message : '二维码已过期，请输入 PIN');
+          setAuthState('pairing');
+        });
+      return;
+    }
     api
       .me()
       .then((me) => setAuthState(me.paired ? 'ready' : 'pairing'))
       .catch(() => setAuthState('pairing'));
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     if (authState === 'ready') {

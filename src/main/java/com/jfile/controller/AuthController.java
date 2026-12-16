@@ -35,6 +35,12 @@ public class AuthController {
     public record PairRequest(String pin, String deviceName) {
     }
 
+    public record QrPairRequest(String token, String deviceName) {
+    }
+
+    public record QrTokenResponse(String token, String expiresAt) {
+    }
+
     public record PairResponse(String deviceName, String expiresAt) {
     }
 
@@ -43,10 +49,37 @@ public class AuthController {
 
     @PostMapping("/pair")
     public ResponseEntity<PairResponse> pair(@RequestBody PairRequest body, HttpServletRequest request) {
-        AuthService.PairResult result = authService.pair(
+        return withSessionCookie(authService.pair(
                 request.getRemoteAddr(),
                 body == null ? null : body.pin(),
-                body == null ? null : body.deviceName());
+                body == null ? null : body.deviceName()));
+    }
+
+    /**
+     * 签发二维码配对令牌。仅本机或已配对设备可取（未配对者不能给自己发通行证）；
+     * 每次签发轮换旧令牌。前端把令牌放进二维码 URL 的 #pair= 片段，扫码即配对。
+     */
+    @GetMapping("/qr-token")
+    public QrTokenResponse qrToken(HttpServletRequest request) {
+        if (authService.isAuthEnabled()
+                && !AuthInterceptor.isLocalhost(request)
+                && authService.authenticate(AuthInterceptor.readSessionCookie(request)).isEmpty()) {
+            throw com.jfile.util.ApiException.unauthorized("尚未配对，不能签发二维码令牌");
+        }
+        AuthService.QrToken token = authService.issueQrToken();
+        return new QrTokenResponse(token.token(), token.expiresAt().toString());
+    }
+
+    /** 扫码自动配对：令牌在 URL 片段里，前端读出后调用本接口。 */
+    @PostMapping("/pair-qr")
+    public ResponseEntity<PairResponse> pairQr(@RequestBody QrPairRequest body, HttpServletRequest request) {
+        return withSessionCookie(authService.pairWithQrToken(
+                request.getRemoteAddr(),
+                body == null ? null : body.token(),
+                body == null ? null : body.deviceName()));
+    }
+
+    private ResponseEntity<PairResponse> withSessionCookie(AuthService.PairResult result) {
         ResponseCookie cookie = ResponseCookie.from(AuthService.COOKIE_NAME, result.token())
                 .httpOnly(true)
                 .sameSite("Lax")

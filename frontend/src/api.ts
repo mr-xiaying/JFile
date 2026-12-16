@@ -74,6 +74,16 @@ export const api = {
       body: JSON.stringify({ pin, deviceName }),
     }),
 
+  /** 签发二维码配对令牌（每次调用轮换旧令牌）。 */
+  qrToken: () => request<{ token: string; expiresAt: string }>('/api/v2/auth/qr-token'),
+
+  /** 扫码自动配对：令牌来自二维码 URL 的 #pair= 片段。 */
+  pairQr: (token: string, deviceName: string) =>
+    request<{ deviceName: string; expiresAt: string }>('/api/v2/auth/pair-qr', {
+      method: 'POST',
+      body: JSON.stringify({ token, deviceName }),
+    }),
+
   logout: () => request<void>('/api/v2/auth/logout', { method: 'POST' }),
 
   systemInfo: () => request<SystemInfo>('/api/v2/system/info'),
