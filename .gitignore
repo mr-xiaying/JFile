@@ -34,8 +34,20 @@ bin/
 # 忽略上传产生的业务文件
 uploads/
 
-# 忽略 HTTP Client 产生的临时测试响应
-*.json
+# 忽略 HTTP Client 产生的临时测试响应（只忽略该目录，不要误伤前端 package.json）
 .idea/httpRequests/
 
 target/
+
+# JFile 本地运行数据（blobs/tmp/SQLite），不要提交
+jfile-data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# 前端依赖（构建产物在 src/main/resources/static，随 JAR 提交）
+frontend/node_modules/
+
+# TypeScript 增量构建缓存
+*.tsbuildinfo
