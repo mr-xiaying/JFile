@@ -4,6 +4,7 @@ import com.jfile.config.JFileProperties;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -50,6 +51,11 @@ public class Database {
         T get() throws SQLException;
     }
 
+    /**
+     * Spring 注入入口。本类有两个构造器，必须用 @Autowired 明确指定，
+     * 否则 Spring 会退回去找无参构造器并抛 NoSuchMethodException。
+     */
+    @Autowired
     public Database(JFileProperties properties) {
         this(properties.getDataDir());
     }
