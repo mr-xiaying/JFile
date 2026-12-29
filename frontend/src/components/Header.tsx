@@ -31,10 +31,7 @@ export default function Header({ tab, onTabChange, info, onOpenQr, showSettings,
     <header className="sticky top-0 z-40 border-b border-zinc-200/70 bg-white/85 backdrop-blur">
       <div className="mx-auto grid max-w-[1080px] grid-cols-[1fr_auto] items-center gap-x-3 px-4 sm:px-6 md:grid-cols-[1fr_auto_1fr]">
         <div className="flex h-14 items-center gap-2.5">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-zinc-900">
-            <span className="block h-2.5 w-2.5 rounded-full bg-[#FF4F00]" />
-          </span>
-          <span className="text-[17px] font-bold tracking-tight">JFile</span>
+          <img src="/favicon.svg" alt="JFile" className="h-8 w-8 shrink-0 rounded-[9px]" />
           {info && (
             <span className="ml-1 hidden max-w-40 truncate text-xs text-zinc-400 lg:inline">
               {info.hostName}
