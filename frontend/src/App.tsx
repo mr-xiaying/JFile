@@ -35,6 +35,7 @@ export default function App() {
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   const toastSeq = useRef(0);
+  const qrParamHandled = useRef(false);
   const dragCounter = useRef(0);
   const uploadQueue = useRef<Promise<void>>(Promise.resolve());
   const ttlRef = useRef(ttl);
@@ -112,6 +113,20 @@ export default function App() {
       void refreshAll();
     }
   }, [authState, refreshAll]);
+
+  // 托盘「显示扫码连接」打开 /?qr=1：有权限时自动弹扫码窗，并抹掉参数防刷新反复弹
+  useEffect(() => {
+    if (qrParamHandled.current || !me) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('qr') !== '1') return;
+    qrParamHandled.current = true;
+    params.delete('qr');
+    const query = params.toString();
+    window.history.replaceState(null, '', window.location.pathname + (query ? `?${query}` : ''));
+    if (me.hostAdmin || me.canConfigure || !me.authEnabled) {
+      setQrOpen(true);
+    }
+  }, [me]);
 
   // SSE 实时同步：其他设备上传/删除/发剪贴板，本机自动刷新
   useEffect(() => {

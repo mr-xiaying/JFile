@@ -56,7 +56,8 @@ public class AuthController {
      * 当前身份：hostAdmin 为主机最高权限；canDeleteAll / canConfigure
      * 是主机授予这台设备的权限，前端据此显隐按钮，后端始终再校验一遍。
      */
-    public record MeResponse(boolean authEnabled, boolean paired, String deviceId,
+    /** app 是单实例探测的专属标识字段，第二个实例靠它确认端口上跑的是 JFile。 */
+    public record MeResponse(String app, boolean authEnabled, boolean paired, String deviceId,
                              String deviceName, boolean hostAdmin,
                              boolean canDeleteAll, boolean canConfigure) {
     }
@@ -141,17 +142,17 @@ public class AuthController {
     @GetMapping("/me")
     public MeResponse me(HttpServletRequest request) {
         if (AuthInterceptor.isLocalhost(request)) {
-            return new MeResponse(authService.isAuthEnabled(), true, null, "本机", true, true, true);
+            return new MeResponse("JFile", authService.isAuthEnabled(), true, null, "本机", true, true, true);
         }
         if (!authService.isAuthEnabled()) {
-            return new MeResponse(false, true, null, "访客设备", false, true, false);
+            return new MeResponse("JFile", false, true, null, "访客设备", false, true, false);
         }
         Optional<SessionRepository.SessionInfo> session =
                 authService.authenticate(AuthInterceptor.readSessionCookie(request));
         return session
-                .map(info -> new MeResponse(true, true, info.deviceId(), info.deviceName(),
+                .map(info -> new MeResponse("JFile", true, true, info.deviceId(), info.deviceName(),
                         false, info.canDeleteAll(), info.canConfigure()))
-                .orElseGet(() -> new MeResponse(true, false, null, null, false, false, false));
+                .orElseGet(() -> new MeResponse("JFile", true, false, null, null, false, false, false));
     }
 
     /** 注销只清会话；设备 Cookie 保留，重新配对仍认回同一台设备与权限。 */

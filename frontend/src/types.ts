@@ -55,6 +55,8 @@ export interface SystemInfo {
 }
 
 export interface MeResponse {
+  /** 单实例探测标识，固定为 "JFile" */
+  app: string;
   authEnabled: boolean;
   paired: boolean;
   deviceId: string | null;

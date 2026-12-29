@@ -46,6 +46,28 @@ public class JFileProperties {
     /** tmp/ 下孤儿 .part 文件的最大保留时间，超过即视为残留并清理。 */
     private Duration tempFileMaxAge = Duration.ofHours(6);
 
+    /** 启动成功后自动用默认浏览器打开本机页面；开机自启/服务器部署可关。 */
+    private boolean openBrowser = true;
+
+    /** 桌面集成总开关：系统托盘、自动打开浏览器。无头环境自动跳过。 */
+    private boolean desktopEnabled = true;
+
+    public boolean isOpenBrowser() {
+        return openBrowser;
+    }
+
+    public void setOpenBrowser(boolean openBrowser) {
+        this.openBrowser = openBrowser;
+    }
+
+    public boolean isDesktopEnabled() {
+        return desktopEnabled;
+    }
+
+    public void setDesktopEnabled(boolean desktopEnabled) {
+        this.desktopEnabled = desktopEnabled;
+    }
+
     public Path getDataDir() {
         return dataDir;
     }

@@ -16,6 +16,8 @@
 |---|---|
 | ![Desktop](docs/images/desktop.png) | ![Mobile](docs/images/mobile.png) |
 
+> 设置面板与系统托盘截图待补（`docs/images/settings.png`、`docs/images/tray.png`）。
+
 ## 核心亮点
 
 | 亮点 | 说明 |
@@ -27,6 +29,7 @@
 | 单遍流式传输 | 原始请求体边写临时文件边算哈希，256KB 缓冲常量内存；下载支持 Range 断点续传，大文件不爆内存 |
 | 容量与生命周期 | 设置面板可调单文件上限 + 总存储空间（0 表示不限，含并发预留）+ TTL 过期自动清理 + 孤儿文件清扫；文件存放位置可迁移到任意目录（自动创建、校验、失败回滚、旧目录留作备份） |
 | 安全预览 | 仅图片/音视频/PDF/纯文本允许在线预览，HTML/SVG 强制下载，杜绝存储型 XSS |
+| 桌面静默启动 | Windows 用 `javaw` 无黑框启动，自动打开浏览器，系统托盘菜单可开网页/扫码连接/数据目录/建桌面快捷方式/退出；重复启动只打开已有实例页面，日志滚动保留在数据目录 `logs/` |
 
 ```text
   手机 / 平板 / 电脑浏览器
@@ -43,7 +46,7 @@
 
 ```bash
 mvn clean package
-java -jar target/JFile-2.0.0-SNAPSHOT.jar
+java -jar target/JFile-2.1.0.jar
 ```
 
 启动后控制台会打印局域网访问地址与 6 位配对 PIN：
@@ -59,6 +62,19 @@ java -jar target/JFile-2.0.0-SNAPSHOT.jar
 
 新设备打开地址、输入 PIN 完成配对后即可传文件、用剪贴板；本机访问免配对。
 
+### Windows 新人指引（免黑框）
+
+1. 安装 Java 17（JDK 或 JRE 均可），确保 `javaw.exe` 在 `PATH` 里或设置了 `JAVA_HOME`。
+2. 把 `JFile-2.1.0.jar`、`start.bat`、`create-shortcut.bat` 放在同一个文件夹（建议 D 盘，如 `D:\MyProgramJFile\JFile`）。
+3. 双击 `create-shortcut.bat` 生成桌面快捷方式（图标自动从 JAR 内提取）；之后双击桌面图标即可静默启动并自动打开浏览器。
+4. 右下角托盘图标右键菜单：打开网页、显示扫码连接、打开数据目录、创建桌面快捷方式、退出。
+5. 已经在运行时再次双击不会报错，只会打开已有实例的页面；端口被别的程序占用时会弹窗提示。
+6. 日志在数据目录 `jfile-data/logs/jfile.log`（单文件 10MB、最多 5 份、总量 50MB 自动滚动）。
+
+> 从旧版本升级：旧数据在用户主目录 `~/jfile-data` 的话，先退出旧版，
+> 把整个 `jfile-data` 文件夹剪切到新 JAR 旁边再启动，索引、文件、设置都在里面；
+> 顺序别反，先启动新版会生成空数据目录，看起来像文件丢了（其实还在旧位置）。
+
 ### 启动参数
 
 | 参数 | 说明 |
@@ -71,6 +87,8 @@ java -jar target/JFile-2.0.0-SNAPSHOT.jar
 | `--jfile.max-file-size=5GB` | 单文件上限初始值（默认 2GB，设置面板可调，0 表示不限） |
 | `--jfile.total-quota=20GB` | 总存储空间初始值（默认 10GB，设置面板可调，0 表示不限） |
 | `--jfile.default-ttl=7d` | 文件默认存活时间（默认 7 天） |
+| `--jfile.open-browser=false` | 启动后不自动打开浏览器（开机自启/服务器部署） |
+| `--jfile.desktop-enabled=false` | 关闭桌面集成（托盘 + 自动打开浏览器） |
 
 ## 设计要点
 
@@ -151,17 +169,18 @@ npm run dev    # 开发模式，/api 自动代理到 localhost:8080（需先启�
 npm run build  # 产物写入 ../src/main/resources/static，重新打包 JAR 即生效
 ```
 
-一键启动脚本：Windows 双击 `start.bat`，Linux/macOS 运行 `./start.sh`，
+一键启动脚本：Windows 双击 `start.bat`（`javaw` 静默启动、无黑框，托盘退出），
+`create-shortcut.bat` 生成桌面快捷方式；Linux/macOS 运行 `./start.sh`，
 没有 JAR 时会自动先 `mvn -DskipTests package`，启动参数透传（如 `./start.sh --jfile.pin=123456`）。
 
 ## 验证步骤
 
 ```bash
-# 1. 后端编译与测试（46 个 JUnit 测试）
+# 1. 后端编译与测试（52 个 JUnit 测试）
 mvn clean package
 
 # 2. 启动（控制台打印局域网地址与配对 PIN）
-java -jar target/JFile-2.0.0-SNAPSHOT.jar
+java -jar target/JFile-2.1.0.jar
 # 或 ./start.sh / start.bat
 
 # 3. 本机打开 http://localhost:8080 应免配对直接进主页；
