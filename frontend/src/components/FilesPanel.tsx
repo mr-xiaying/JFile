@@ -26,6 +26,8 @@ interface Props {
   onTtlChange: (ttl: TtlOption) => void;
   onPickFiles: (files: File[]) => void;
   onDelete: (file: FileDto) => void;
+  /** 当前设备能否删这个文件（主机 / can_delete_all / 自己上传的） */
+  canDelete: (file: FileDto) => boolean;
   onPreview: (file: FileDto) => void;
   toast: (kind: 'success' | 'error', message: string) => void;
 }
@@ -44,6 +46,7 @@ export default function FilesPanel({
   onTtlChange,
   onPickFiles,
   onDelete,
+  canDelete,
   onPreview,
   toast,
 }: Props) {
@@ -243,7 +246,7 @@ export default function FilesPanel({
                 >
                   <Link2 size={16} strokeWidth={1.5} />
                 </IconAction>
-                {confirmDeleteId === file.id ? (
+                {!canDelete(file) ? null : confirmDeleteId === file.id ? (
                   <button
                     type="button"
                     onClick={() => {

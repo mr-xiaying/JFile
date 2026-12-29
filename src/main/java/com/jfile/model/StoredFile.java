@@ -14,6 +14,7 @@ public record StoredFile(
         long size,
         String contentType,
         String uploader,
+        String ownerDeviceId,
         Instant createdAt,
         Instant expiresAt
 ) {

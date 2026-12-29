@@ -22,10 +22,10 @@
 |---|---|
 | 单 JAR 零配置启动 | 前端构建产物打包进 Spring Boot 静态资源，`java -jar` 即完整服务，运行时不需要 Node、不需要数据库服务 |
 | 内容寻址存储 | 文件按 SHA-256 落盘 `blobs/aa/bb/<hash>`，原始文件名只存元数据，路径穿越与同名覆盖从根源上不存在，相同内容只存一份 |
-| 6 位 PIN 配对 | 新设备输入主机控制台的 PIN 完成配对，HttpOnly 会话 Cookie + 失败限速；管理接口仅 localhost，写操作自定义请求头防 CSRF，Host 白名单防 DNS 重绑定 |
+| 6 位 PIN 配对 + 设备权限 | 新设备输入主机控制台的 PIN 完成配对，HttpOnly 会话 Cookie + 失败限速；主机（localhost）最高权限，普通设备默认只能删自己传的文件，删除全部 / 修改设置由主机逐台授予、随时收回且跨登录记住 |
 | SSE 跨端实时同步 | 文件与剪贴板变更经 Server-Sent Events 实时推送，所有已配对设备自动刷新，无须手动 F5 |
 | 单遍流式传输 | 原始请求体边写临时文件边算哈希，256KB 缓冲常量内存；下载支持 Range 断点续传，大文件不爆内存 |
-| 容量与生命周期 | 单文件上限 + 总配额（含并发预留）+ TTL 过期自动清理 + 孤儿文件清扫，磁盘不会被传满 |
+| 容量与生命周期 | 设置面板可调单文件上限 + 总存储空间（0 表示不限，含并发预留）+ TTL 过期自动清理 + 孤儿文件清扫；文件存放位置可迁移到任意目录（自动创建、校验、失败回滚、旧目录留作备份） |
 | 安全预览 | 仅图片/音视频/PDF/纯文本允许在线预览，HTML/SVG 强制下载，杜绝存储型 XSS |
 
 ```text
@@ -66,9 +66,10 @@ java -jar target/JFile-2.0.0-SNAPSHOT.jar
 | `--jfile.pin=123456` | 固定配对 PIN（默认每次启动随机生成） |
 | `--jfile.auth-enabled=false` | 关闭鉴权（仅可信网络） |
 | `--server.port=9000` | 修改端口 |
-| `--jfile.data-dir=D:/jfile-data` | 修改数据目录 |
-| `--jfile.max-file-size=5GB` | 单文件上限（默认 2GB） |
-| `--jfile.total-quota=20GB` | 总配额（默认 10GB） |
+| `--jfile.data-dir=D:/jfile-data` | 修改数据目录（数据库与设置；默认程序旁 `./jfile-data`） |
+| `--jfile.storage-dir=D:/JFileFiles` | 文件存放位置初始值（默认数据目录下 `blobs/`；设置面板迁移后以持久化设置为准） |
+| `--jfile.max-file-size=5GB` | 单文件上限初始值（默认 2GB，设置面板可调，0 表示不限） |
+| `--jfile.total-quota=20GB` | 总存储空间初始值（默认 10GB，设置面板可调，0 表示不限） |
 | `--jfile.default-ttl=7d` | 文件默认存活时间（默认 7 天） |
 
 ## 设计要点
@@ -79,20 +80,31 @@ java -jar target/JFile-2.0.0-SNAPSHOT.jar
   写完原子移动进 blobs。下载走 `PathResource`，Spring MVC 自动支持 Range 断点续传。
 - **SQLite 元数据**：文件条目、引用计数、TTL、剪贴板历史、配对会话、运行时配置，
   手写轻量 JDBC，无 ORM。数据库只存会话令牌的哈希。
-- **安全模型**：PIN 配对 + HttpOnly 会话 Cookie + 失败限速；管理接口仅 localhost；
-  预览白名单（图片/音视频/PDF/纯文本）+ `nosniff` + CSP sandbox，HTML/SVG 强制下载；
-  Host 白名单防 DNS 重绑定；错误响应不暴露本机路径。
+- **安全模型**：PIN 配对 + HttpOnly 会话 Cookie + 失败限速；主机（localhost 回环）
+  天然最高权限且不可撤销，设备权限管理永远仅主机；普通设备默认只能删自己传的
+  文件 / 自己发的剪贴板，`can_delete_all`（删全部）与 `can_configure`（改设置）
+  由主机逐台授予、收回立即生效。设备身份是公开 ID + 保密令牌（只存哈希），
+  会话过期重新配对仍认回同一台设备并保留权限。预览白名单（图片/音视频/PDF/纯文本）
+  + `nosniff` + CSP sandbox，HTML/SVG 强制下载；Host 白名单防 DNS 重绑定；
+  全部写操作需自定义请求头防 CSRF；错误响应不暴露本机路径。
 - **容量防线**：单文件上限 + 总配额（含并发上传预留）+ TTL 过期自动清理 +
   孤儿临时文件/blob 定时清扫。
 
-数据目录布局：
+数据目录与文件存放位置拆分。数据目录默认在程序旁 `./jfile-data`
+（不再写进用户主目录）；文件存放位置默认是数据目录下的 `blobs/`，
+可在设置面板迁移到任意绝对路径（不存在自动创建，复制校验后切换，
+旧位置保留作备份，失败不切换）：
 
 ```text
-jfile-data/
-├── blobs/        # 内容寻址的物理文件
+jfile-data/       # 数据目录
+├── blobs/        # 默认文件存放位置（内容寻址物理文件，可迁移）
 ├── tmp/          # 上传临时文件（.part）
-└── jfile.db      # SQLite 元数据
+└── jfile.db      # SQLite 元数据（文件索引、设置、设备权限）
 ```
+
+> 从旧版本升级：旧数据在用户主目录 `~/jfile-data` 的话，把整个文件夹
+> 挪到程序旁边（或用 `--jfile.data-dir` 指过去）即可，索引和文件都在里面。
+> 旧版本上传的无主文件只有主机或有「删除全部」权限的设备能删。
 
 ## API 概览（/api/v2）
 
@@ -113,7 +125,12 @@ jfile-data/
 | `DELETE /clipboard/{id}` / `DELETE /clipboard` | 删除单条 / 清空 |
 | `GET /system/info` | 主机名、局域网地址（已过滤虚拟网卡）、配额占用 |
 | `GET /events` | SSE 实时事件流（file.* / clipboard.*） |
-| `GET/PUT /admin/config` | 运行时配置（仅 localhost） |
+| `GET/PUT /admin/config` | 设置：容量上限（0=不限）、默认 TTL、数据/存放目录（主机或 can_configure） |
+| `POST /admin/storage-dir` | 迁移文件存放位置 `{path}`（主机或 can_configure） |
+| `GET /admin/devices` | 设备列表与权限（仅主机） |
+| `PATCH /admin/devices/{id}` | 授予/收回权限或改名（仅主机） |
+| `POST /admin/devices/{id}/kick` | 踢下线，权限保留（仅主机） |
+| `DELETE /admin/devices/{id}` | 忘记设备，权限一并清掉（仅主机） |
 
 统一错误结构：`{"code": "QUOTA_EXCEEDED", "message": "存储配额不足..."}`。
 
@@ -140,7 +157,7 @@ npm run build  # 产物写入 ../src/main/resources/static，重新打包 JAR �
 ## 验证步骤
 
 ```bash
-# 1. 后端编译与测试（22 个 JUnit 测试）
+# 1. 后端编译与测试（39 个 JUnit 测试）
 mvn clean package
 
 # 2. 启动（控制台打印局域网地址与配对 PIN）

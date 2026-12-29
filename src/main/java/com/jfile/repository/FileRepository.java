@@ -46,19 +46,24 @@ public class FileRepository {
                         ps.executeUpdate();
                     }
                     try (PreparedStatement ps = db.connection().prepareStatement("""
-                            INSERT INTO files(id, name, sha256, size, content_type, uploader, created_at, expires_at)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?)""")) {
+                            INSERT INTO files(id, name, sha256, size, content_type, uploader, owner_device_id, created_at, expires_at)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""")) {
                         ps.setString(1, file.id());
                         ps.setString(2, file.name());
                         ps.setString(3, file.sha256());
                         ps.setLong(4, file.size());
                         ps.setString(5, file.contentType());
                         ps.setString(6, file.uploader());
-                        ps.setLong(7, file.createdAt().toEpochMilli());
-                        if (file.expiresAt() == null) {
-                            ps.setNull(8, Types.INTEGER);
+                        if (file.ownerDeviceId() == null) {
+                            ps.setNull(7, Types.VARCHAR);
                         } else {
-                            ps.setLong(8, file.expiresAt().toEpochMilli());
+                            ps.setString(7, file.ownerDeviceId());
+                        }
+                        ps.setLong(8, file.createdAt().toEpochMilli());
+                        if (file.expiresAt() == null) {
+                            ps.setNull(9, Types.INTEGER);
+                        } else {
+                            ps.setLong(9, file.expiresAt().toEpochMilli());
                         }
                         ps.executeUpdate();
                     }
@@ -246,6 +251,7 @@ public class FileRepository {
                 rs.getLong("size"),
                 rs.getString("content_type"),
                 rs.getString("uploader"),
+                rs.getString("owner_device_id"),
                 Instant.ofEpochMilli(rs.getLong("created_at")),
                 expiresAt);
     }

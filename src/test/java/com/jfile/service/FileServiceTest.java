@@ -99,7 +99,7 @@ class FileServiceTest {
                 "x".getBytes(StandardCharsets.UTF_8));
         assertEquals("evil.txt", result.file().name());
         Path blob = storage.resolveBlobForRead(result.file().sha256());
-        assertTrue(blob.startsWith(db.blobsDir().toRealPath()));
+        assertTrue(blob.startsWith(storage.blobsDir().toRealPath()));
     }
 
     @Test

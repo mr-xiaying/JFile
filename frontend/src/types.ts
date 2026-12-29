@@ -6,6 +6,7 @@ export interface FileDto {
   contentType: string;
   previewable: boolean;
   uploader: string | null;
+  ownerDeviceId: string | null;
   createdAt: string;
   expiresAt: string | null;
   downloadUrl: string;
@@ -30,6 +31,7 @@ export interface ClipboardDto {
   fileId: string | null;
   imageUrl: string | null;
   sender: string | null;
+  ownerDeviceId: string | null;
   createdAt: string;
   expiresAt: string | null;
 }
@@ -55,7 +57,46 @@ export interface SystemInfo {
 export interface MeResponse {
   authEnabled: boolean;
   paired: boolean;
+  deviceId: string | null;
   deviceName: string | null;
+  /** 主机（localhost）最高权限，不可撤销 */
+  hostAdmin: boolean;
+  canDeleteAll: boolean;
+  canConfigure: boolean;
+}
+
+export interface AdminConfig {
+  authEnabled: boolean;
+  /** 0 表示不限 */
+  maxFileSizeBytes: number;
+  /** 0 表示不限 */
+  totalQuotaBytes: number;
+  defaultTtlSeconds: number;
+  usedBytes: number;
+  fileCount: number;
+  dataDir: string;
+  storageDir: string;
+  defaultStorageDir: string;
+  storageUsableBytes: number;
+}
+
+export interface StorageMigrationResult {
+  previousDir: string;
+  currentDir: string;
+  copiedFiles: number;
+  copiedBytes: number;
+  skippedFiles: number;
+  config: AdminConfig;
+}
+
+export interface DeviceDto {
+  id: string;
+  name: string | null;
+  userAgent: string | null;
+  createdAt: string;
+  lastSeenAt: string;
+  canDeleteAll: boolean;
+  canConfigure: boolean;
 }
 
 export interface UploadTask {

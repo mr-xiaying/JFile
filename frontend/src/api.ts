@@ -1,7 +1,10 @@
 import type {
+  AdminConfig,
   ClipboardDto,
+  DeviceDto,
   FileListResponse,
   MeResponse,
+  StorageMigrationResult,
   SystemInfo,
   UploadResponse,
 } from './types';
@@ -116,6 +119,45 @@ export const api = {
 
   clearClipboard: () =>
     request<{ removed: number }>('/api/v2/clipboard', { method: 'DELETE' }),
+
+  adminConfig: () => request<AdminConfig>('/api/v2/admin/config'),
+
+  updateAdminConfig: (body: {
+    maxFileSizeBytes?: number;
+    totalQuotaBytes?: number;
+    defaultTtlSeconds?: number;
+  }) =>
+    request<AdminConfig>('/api/v2/admin/config', {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+
+  migrateStorageDir: (path: string) =>
+    request<StorageMigrationResult>('/api/v2/admin/storage-dir', {
+      method: 'POST',
+      body: JSON.stringify({ path }),
+    }),
+
+  listDevices: () => request<DeviceDto[]>('/api/v2/admin/devices'),
+
+  updateDevice: (
+    id: string,
+    body: { canDeleteAll?: boolean; canConfigure?: boolean; name?: string },
+  ) =>
+    request<DeviceDto>(`/api/v2/admin/devices/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+
+  kickDevice: (id: string) =>
+    request<{ kicked: boolean }>(`/api/v2/admin/devices/${encodeURIComponent(id)}/kick`, {
+      method: 'POST',
+    }),
+
+  forgetDevice: (id: string) =>
+    request<{ forgotten: boolean }>(`/api/v2/admin/devices/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
 };
 
 export interface UploadProgress {
