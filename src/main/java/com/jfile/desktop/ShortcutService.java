@@ -52,15 +52,30 @@ public class ShortcutService {
 
     private Path extractIcon(Path dataDir) throws IOException {
         byte[] ico = IconResources.icoBytes();
-        Path besideProgram = AppHome.dir().resolve("jfile.ico");
+        // 图标文件名带内容哈希：换图标即换路径，绕开 Windows 按路径缓存的旧图标
+        String name = "jfile-" + contentHash(ico) + ".ico";
+        Path besideProgram = AppHome.dir().resolve(name);
         try {
             Files.write(besideProgram, ico);
             return besideProgram;
         } catch (IOException e) {
             Files.createDirectories(dataDir);
-            Path fallback = dataDir.resolve("jfile.ico");
+            Path fallback = dataDir.resolve(name);
             Files.write(fallback, ico);
             return fallback;
+        }
+    }
+
+    static String contentHash(byte[] bytes) {
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes);
+            StringBuilder hex = new StringBuilder();
+            for (int i = 0; i < 4; i++) {
+                hex.append(String.format("%02x", digest[i]));
+            }
+            return hex.toString();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            return "icon";
         }
     }
 
