@@ -1,5 +1,6 @@
 package com.jfile.db;
 
+import com.jfile.config.AppHome;
 import com.jfile.config.JFileProperties;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
@@ -63,7 +64,8 @@ public class Database {
     /** 供单元测试直接指定临时数据目录。 */
     public Database(Path dataDir) {
         try {
-            this.dataDir = dataDir.toAbsolutePath().normalize();
+            // 相对路径按程序（JAR）所在目录解析，不按当前工作目录，避免启动目录不同数据乱落
+            this.dataDir = AppHome.resolve(dataDir);
             this.defaultBlobsDir = this.dataDir.resolve("blobs");
             this.tmpDir = this.dataDir.resolve("tmp");
             Files.createDirectories(defaultBlobsDir);

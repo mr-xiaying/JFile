@@ -29,6 +29,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
 
 /**
@@ -94,6 +95,16 @@ public class FileService {
 
     public UploadResult upload(InputStream in, String rawName, String uploader, String ownerDeviceId,
                                Long ttlSeconds, long contentLength) throws IOException {
+        return upload(in, rawName, uploader, ownerDeviceId, ttlSeconds, contentLength, null);
+    }
+
+    /**
+     * @param sessionStillValid 落盘前复查会话是否仍有效（可空）：
+     *                          主机在上传途中踢下线/忘记设备时，本次上传不落盘
+     */
+    public UploadResult upload(InputStream in, String rawName, String uploader, String ownerDeviceId,
+                               Long ttlSeconds, long contentLength,
+                               BooleanSupplier sessionStillValid) throws IOException {
         String name = FileNames.sanitize(rawName);
         long maxFileSize = runtimeConfig.maxFileSizeBytes();
         long quota = runtimeConfig.totalQuotaBytes();
@@ -133,6 +144,9 @@ public class FileService {
                 }
             }
             String sha256 = HexFormat.of().formatHex(digest.digest());
+            if (sessionStillValid != null && !sessionStillValid.getAsBoolean()) {
+                throw ApiException.unauthorized("会话已失效，请重新配对后再上传");
+            }
             boolean deduplicated = storage.commitTempFile(tempFile, sha256);
             committed = true;
 
@@ -256,6 +270,8 @@ public class FileService {
     /**
      * 定时清理：过期文件、过期剪贴板、过期会话、孤儿 .part、孤儿 blob。
      * 由 SchedulingConfig 按 jfile.cleanup-interval 周期调用，启动时也跑一次。
+     * 与存储迁移互斥：物理删除与孤儿清扫走 StorageService 读锁，
+     * 迁移持写锁期间它们等待，迁移完成后再对新位置生效，不会误删/漏删。
      */
     public void cleanup() {
         Instant now = Instant.now();

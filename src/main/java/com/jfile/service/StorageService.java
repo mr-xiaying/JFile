@@ -1,5 +1,6 @@
 package com.jfile.service;
 
+import com.jfile.config.AppHome;
 import com.jfile.config.JFileProperties;
 import com.jfile.db.Database;
 import com.jfile.repository.SettingsRepository;
@@ -75,7 +76,7 @@ public class StorageService {
         if (configured == null || configured.toString().isBlank()) {
             return db.defaultBlobsDir();
         }
-        Path dir = configured.toAbsolutePath().normalize();
+        Path dir = AppHome.resolve(configured);
         try {
             Files.createDirectories(dir);
         } catch (IOException e) {
@@ -229,12 +230,18 @@ public class StorageService {
         lock.writeLock().lock();
         try {
             Path current = blobsDir.get();
-            if (target.equals(current)) {
+            // 防套娃按真实路径比：目标还不存在时解析已存在的祖先（junction/符号链接父级也逃不过），
+            // 盘符大小写、中文路径、跨盘都走同一套 Path 语义
+            Path canonicalTarget = canonical(target);
+            Path canonicalCurrent = canonical(current);
+            if (canonicalTarget.equals(canonicalCurrent)) {
                 return new MigrationResult(current.toString(), current.toString(), 0, 0, 0);
             }
-            if (target.startsWith(current) || current.startsWith(target)) {
+            if (canonicalTarget.startsWith(canonicalCurrent)
+                    || canonicalCurrent.startsWith(canonicalTarget)) {
                 throw ApiException.badRequest("新位置不能建在当前存放位置里面，也不能是它的上级目录");
             }
+            target = canonicalTarget;
             prepareTarget(target);
 
             List<Path> sourceFiles = listBlobFiles(current);
@@ -305,6 +312,33 @@ public class StorageService {
         }
     }
 
+    /**
+     * 真实路径规范化：已存在的部分用 toRealPath 解析符号链接/junction 与盘符大小写，
+     * 还不存在的尾部（目标目录待创建）逐段拼回。防套娃校验据此比较，
+     * 目标不存在、中文路径、跨盘都不受影响。
+     */
+    static Path canonical(Path path) {
+        Path absolute = path.toAbsolutePath().normalize();
+        Path existing = absolute;
+        java.util.Deque<Path> tail = new java.util.ArrayDeque<>();
+        while (existing != null && !Files.exists(existing)) {
+            tail.push(existing.getFileName());
+            existing = existing.getParent();
+        }
+        if (existing == null) {
+            return absolute;
+        }
+        try {
+            Path real = existing.toRealPath();
+            while (!tail.isEmpty()) {
+                real = real.resolve(tail.pop());
+            }
+            return real.normalize();
+        } catch (IOException e) {
+            return absolute;
+        }
+    }
+
     private Path validateTarget(String rawPath) {
         if (rawPath == null || rawPath.isBlank()) {
             throw ApiException.badRequest("请填写新的文件存放位置");
@@ -319,12 +353,13 @@ public class StorageService {
             throw ApiException.badRequest("请填写绝对路径，例如 D:\\JFileFiles 或 /data/jfile-files");
         }
         target = target.normalize();
-        if (target.getParent() == null) {
+        if (target.getParent() == null || target.getNameCount() == 0) {
+            // 本地盘根（C:\）与 UNC 共享根（\\server\share）都拒绝
             throw ApiException.badRequest("不能直接把磁盘根目录设为存放位置，请建一个子文件夹");
         }
-        Path dataDir = db.dataDir();
-        if (target.equals(dataDir) || target.equals(db.tmpDir())
-                || target.startsWith(db.tmpDir())) {
+        Path canonicalTarget = canonical(target);
+        if (canonicalTarget.equals(canonical(db.dataDir()))
+                || canonicalTarget.startsWith(canonical(db.tmpDir()))) {
             throw ApiException.badRequest("新位置不能是数据目录本身或临时目录，请换一个文件夹");
         }
         if (Files.isSymbolicLink(target)) {

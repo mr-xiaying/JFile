@@ -63,6 +63,7 @@ public class AuthController {
 
     @PostMapping("/pair")
     public ResponseEntity<PairResponse> pair(@RequestBody PairRequest body, HttpServletRequest request) {
+        requireCsrfHeader(request);
         return withCookies(authService.pair(
                 request.getRemoteAddr(),
                 body == null ? null : body.pin(),
@@ -78,6 +79,8 @@ public class AuthController {
      */
     @GetMapping("/qr-token")
     public QrTokenResponse qrToken(HttpServletRequest request) {
+        // 签发会轮换旧令牌，是写操作：要求防 CSRF 头，恶意网页的 <img> 请求带不了
+        requireCsrfHeader(request);
         if (authService.isAuthEnabled() && !AuthInterceptor.isLocalhost(request)) {
             Optional<SessionRepository.SessionInfo> session =
                     authService.authenticate(AuthInterceptor.readSessionCookie(request));
@@ -95,12 +98,20 @@ public class AuthController {
     /** 扫码自动配对：令牌在 URL 片段里，前端读出后调用本接口。 */
     @PostMapping("/pair-qr")
     public ResponseEntity<PairResponse> pairQr(@RequestBody QrPairRequest body, HttpServletRequest request) {
+        requireCsrfHeader(request);
         return withCookies(authService.pairWithQrToken(
                 request.getRemoteAddr(),
                 body == null ? null : body.token(),
                 body == null ? null : body.deviceName(),
                 request.getHeader("User-Agent"),
                 AuthInterceptor.readDeviceCookie(request)));
+    }
+
+    /** auth 接口不在拦截器范围内，写操作的防 CSRF 头在这里手动校验。 */
+    private void requireCsrfHeader(HttpServletRequest request) {
+        if (request.getHeader("X-JFile-Request") == null) {
+            throw ApiException.forbidden("缺少请求标识头");
+        }
     }
 
     private ResponseEntity<PairResponse> withCookies(AuthService.PairResult result) {
@@ -146,6 +157,7 @@ public class AuthController {
     /** 注销只清会话；设备 Cookie 保留，重新配对仍认回同一台设备与权限。 */
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(HttpServletRequest request) {
+        requireCsrfHeader(request);
         authService.logout(AuthInterceptor.readSessionCookie(request));
         ResponseCookie cleared = ResponseCookie.from(AuthService.COOKIE_NAME, "")
                 .httpOnly(true)

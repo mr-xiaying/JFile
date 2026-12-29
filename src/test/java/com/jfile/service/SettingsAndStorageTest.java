@@ -8,6 +8,7 @@ import com.jfile.repository.SessionRepository;
 import com.jfile.repository.SettingsRepository;
 import com.jfile.util.ApiException;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -120,6 +121,30 @@ class SettingsAndStorageTest {
                 () -> storage.migrateTo(storage.blobsDir().resolve("inner").toString()));
         assertThrows(ApiException.class, () -> storage.migrateTo(db.dataDir().toString()));
         assertThrows(ApiException.class, () -> storage.migrateTo("  "));
+    }
+
+    @Test
+    void migrationToChinesePathThatDoesNotExistYet() throws IOException {
+        upload("a.txt", "hello".getBytes(StandardCharsets.UTF_8));
+        Path target = tempDir.resolve("中文存放目录").resolve("子目录");
+        storage.migrateTo(target.toString());
+        assertEquals(target, storage.blobsDir());
+        assertEquals("hello", Files.readString(
+                storage.resolveBlobForRead(fileService.list(1, 0, null).get(0).sha256())));
+    }
+
+    @Test
+    void migrationRejectsNestingThroughSymlinkedParent() throws IOException {
+        upload("a.txt", "hello".getBytes(StandardCharsets.UTF_8));
+        Path link = tempDir.resolve("link-to-blobs");
+        try {
+            Files.createSymbolicLink(link, storage.blobsDir());
+        } catch (IOException | UnsupportedOperationException e) {
+            Assumptions.abort("当前环境不允许创建符号链接，跳过");
+        }
+        // 字面上不在当前目录里，但真实路径是当前目录的子目录，必须拒绝
+        assertThrows(ApiException.class,
+                () -> storage.migrateTo(link.resolve("inner").toString()));
     }
 
     @Test

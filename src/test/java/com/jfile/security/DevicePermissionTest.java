@@ -138,6 +138,17 @@ class DevicePermissionTest {
     }
 
     @Test
+    void uploadDoesNotCommitWhenSessionRevokedMidUpload() {
+        byte[] content = "in-flight".getBytes(StandardCharsets.UTF_8);
+        ApiException ex = assertThrows(ApiException.class, () -> fileService.upload(
+                new ByteArrayInputStream(content), "a.txt", "手机", "device-a",
+                null, content.length, () -> false));
+        assertEquals("UNAUTHORIZED", ex.getCode());
+        assertEquals(0, fileService.count());
+        assertEquals(0, fileService.usedBytes());
+    }
+
+    @Test
     void ordinaryDeviceDeletesOnlyOwnFilesAndClipboard() throws IOException {
         RequestPrincipal alice = new RequestPrincipal(false, "device-a", "Alice", false, false);
         RequestPrincipal bob = new RequestPrincipal(false, "device-b", "Bob", false, false);

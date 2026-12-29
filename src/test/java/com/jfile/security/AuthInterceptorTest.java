@@ -1,6 +1,7 @@
 package com.jfile.security;
 
 import com.jfile.config.JFileProperties;
+import com.jfile.controller.AuthController;
 import com.jfile.db.Database;
 import com.jfile.repository.DeviceRepository;
 import com.jfile.repository.SessionRepository;
@@ -110,6 +111,20 @@ class AuthInterceptorTest {
         ApiException ex = assertThrows(ApiException.class,
                 () -> interceptor.preHandle(req, new MockHttpServletResponse(), new Object()));
         assertEquals("FORBIDDEN", ex.getCode());
+    }
+
+    @Test
+    void qrTokenIssuingRequiresCsrfHeader() {
+        AuthController controller = new AuthController(authService, new JFileProperties());
+        MockHttpServletRequest noHeader = new MockHttpServletRequest("GET", "/api/v2/auth/qr-token");
+        noHeader.setRemoteAddr("127.0.0.1");
+        ApiException ex = assertThrows(ApiException.class, () -> controller.qrToken(noHeader));
+        assertEquals("FORBIDDEN", ex.getCode());
+
+        MockHttpServletRequest withHeader = new MockHttpServletRequest("GET", "/api/v2/auth/qr-token");
+        withHeader.setRemoteAddr("127.0.0.1");
+        withHeader.addHeader("X-JFile-Request", "1");
+        assertTrue(controller.qrToken(withHeader).token() != null);
     }
 
     @Test

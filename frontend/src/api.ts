@@ -35,14 +35,11 @@ export function onUnauthorized(handler: () => void) {
   unauthorizedHandler = handler;
 }
 
-const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
-
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const method = (init.method ?? 'GET').toUpperCase();
   const headers = new Headers(init.headers);
-  if (MUTATING.has(method)) {
-    headers.set('X-JFile-Request', '1');
-  }
+  // 所有接口请求都带防 CSRF 头：写接口后端强制校验，
+  // 二维码签发虽是 GET 但会轮换令牌，同样要求带头
+  headers.set('X-JFile-Request', '1');
   if (init.body != null && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }

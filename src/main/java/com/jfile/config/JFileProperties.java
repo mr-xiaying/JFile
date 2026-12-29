@@ -13,7 +13,7 @@ import java.time.Duration;
 @ConfigurationProperties(prefix = "jfile")
 public class JFileProperties {
 
-    /** 数据目录：jfile.db、tmp/ 和默认 blobs/ 在它下面。默认程序旁 ./jfile-data，不进用户主目录。 */
+    /** 数据目录：jfile.db、tmp/ 和默认 blobs/ 在它下面。默认程序旁 ./jfile-data（相对 JAR 所在目录），不进用户主目录。 */
     private Path dataDir = Path.of("jfile-data");
 
     /**
