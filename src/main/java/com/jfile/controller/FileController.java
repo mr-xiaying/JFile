@@ -2,6 +2,8 @@ package com.jfile.controller;
 
 import com.jfile.model.StoredFile;
 import com.jfile.security.AuthInterceptor;
+import com.jfile.security.AuthService;
+import com.jfile.security.RequestPrincipal;
 import com.jfile.service.FileService;
 import com.jfile.service.RuntimeConfig;
 import com.jfile.service.StorageService;
@@ -43,16 +45,19 @@ public class FileController {
     private final FileService fileService;
     private final StorageService storage;
     private final RuntimeConfig runtimeConfig;
+    private final AuthService authService;
 
-    public FileController(FileService fileService, StorageService storage, RuntimeConfig runtimeConfig) {
+    public FileController(FileService fileService, StorageService storage,
+                          RuntimeConfig runtimeConfig, AuthService authService) {
         this.fileService = fileService;
         this.storage = storage;
         this.runtimeConfig = runtimeConfig;
+        this.authService = authService;
     }
 
     public record FileDto(String id, String name, long size, String sha256, String contentType,
-                          boolean previewable, String uploader, String createdAt, String expiresAt,
-                          String downloadUrl) {
+                          boolean previewable, String uploader, String ownerDeviceId,
+                          String createdAt, String expiresAt, String downloadUrl) {
         static FileDto from(StoredFile file) {
             return new FileDto(
                     file.id(),
@@ -62,6 +67,7 @@ public class FileController {
                     file.contentType(),
                     PreviewPolicy.canInline(file.name()),
                     file.uploader(),
+                    file.ownerDeviceId(),
                     file.createdAt().toString(),
                     file.expiresAt() == null ? null : file.expiresAt().toString(),
                     "/api/v2/files/" + file.id() + "/content?download=true");
@@ -87,9 +93,17 @@ public class FileController {
         }
         String fileName = UriUtils.decode(encodedName, StandardCharsets.UTF_8);
         Long ttlSeconds = parseTtlHeader(request.getHeader("X-Ttl-Seconds"));
-        String uploader = (String) request.getAttribute(AuthInterceptor.ATTR_DEVICE_NAME);
+        RequestPrincipal principal = AuthInterceptor.principal(request);
+        // 上传途中被踢下线/忘记：落盘前复查会话，失效则整份不落盘
+        java.util.function.BooleanSupplier sessionStillValid =
+                principal.hostAdmin() || !authService.isAuthEnabled()
+                        ? null
+                        : () -> authService.authenticate(
+                                AuthInterceptor.readSessionCookie(request)).isPresent();
         FileService.UploadResult result = fileService.upload(
-                request.getInputStream(), fileName, uploader, ttlSeconds, request.getContentLengthLong());
+                request.getInputStream(), fileName, principal.deviceName(),
+                principal.deviceId(), ttlSeconds, request.getContentLengthLong(),
+                sessionStillValid);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(new UploadResponse(FileDto.from(result.file()), result.deduplicated()));
     }
@@ -135,8 +149,8 @@ public class FileController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> delete(@PathVariable String id) {
-        fileService.delete(id);
+    public ResponseEntity<Void> delete(@PathVariable String id, HttpServletRequest request) {
+        fileService.delete(id, AuthInterceptor.principal(request));
         return ResponseEntity.noContent().build();
     }
 

@@ -9,10 +9,12 @@ interface Props {
   onSendText: (content: string) => Promise<boolean>;
   onDelete: (item: ClipboardDto) => void;
   onClearAll: () => void;
+  canDelete: (item: ClipboardDto) => boolean;
+  canClearAll: boolean;
   toast: (kind: 'success' | 'error', message: string) => void;
 }
 
-export default function ClipboardPanel({ items, onSendText, onDelete, onClearAll, toast }: Props) {
+export default function ClipboardPanel({ items, onSendText, onDelete, onClearAll, canDelete, canClearAll, toast }: Props) {
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -78,7 +80,7 @@ export default function ClipboardPanel({ items, onSendText, onDelete, onClearAll
         <h2 className="num text-[12px] font-semibold tracking-[0.14em] text-[#71717A]">
           HISTORY · {items.length}
         </h2>
-        {items.length > 0 &&
+        {items.length > 0 && canClearAll &&
           (confirmClear ? (
             <button
               type="button"
@@ -128,6 +130,7 @@ export default function ClipboardPanel({ items, onSendText, onDelete, onClearAll
                   >
                     {copiedId === item.id ? 'COPIED' : 'COPY'}
                   </button>
+                  {canDelete(item) && (
                   <button
                     type="button"
                     onClick={() => onDelete(item)}
@@ -137,6 +140,7 @@ export default function ClipboardPanel({ items, onSendText, onDelete, onClearAll
                   >
                     <Trash2 size={14} strokeWidth={1.5} />
                   </button>
+                  )}
                 </div>
               </div>
               {item.type === 'text' ? (

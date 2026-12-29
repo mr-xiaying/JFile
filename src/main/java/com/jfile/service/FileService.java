@@ -6,6 +6,7 @@ import com.jfile.model.StoredFile;
 import com.jfile.repository.ClipboardRepository;
 import com.jfile.repository.FileRepository;
 import com.jfile.repository.SessionRepository;
+import com.jfile.security.RequestPrincipal;
 import com.jfile.util.ApiException;
 import com.jfile.util.FileNames;
 import com.jfile.util.PreviewPolicy;
@@ -28,6 +29,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
 
 /**
@@ -88,16 +90,32 @@ public class FileService {
      */
     public UploadResult upload(InputStream in, String rawName, String uploader,
                                Long ttlSeconds, long contentLength) throws IOException {
+        return upload(in, rawName, uploader, null, ttlSeconds, contentLength);
+    }
+
+    public UploadResult upload(InputStream in, String rawName, String uploader, String ownerDeviceId,
+                               Long ttlSeconds, long contentLength) throws IOException {
+        return upload(in, rawName, uploader, ownerDeviceId, ttlSeconds, contentLength, null);
+    }
+
+    /**
+     * @param sessionStillValid 落盘前复查会话是否仍有效（可空）：
+     *                          主机在上传途中踢下线/忘记设备时，本次上传不落盘
+     */
+    public UploadResult upload(InputStream in, String rawName, String uploader, String ownerDeviceId,
+                               Long ttlSeconds, long contentLength,
+                               BooleanSupplier sessionStillValid) throws IOException {
         String name = FileNames.sanitize(rawName);
         long maxFileSize = runtimeConfig.maxFileSizeBytes();
         long quota = runtimeConfig.totalQuotaBytes();
-        if (contentLength > maxFileSize) {
-            throw ApiException.tooLarge("文件超过单文件大小上限");
+        // 上限为 0 表示不限
+        if (maxFileSize > 0 && contentLength > maxFileSize) {
+            throw ApiException.tooLarge("文件超过单文件大小上限，可在设置里调大");
         }
-        if (contentLength > 0) {
+        if (quota > 0 && contentLength > 0) {
             synchronized (quotaLock) {
-                if (usedBytes + inFlightBytes + contentLength > quota) {
-                    throw ApiException.quotaExceeded("存储配额不足，请删除旧文件或调大配额");
+                if (contentLength > quota - usedBytes - inFlightBytes) {
+                    throw ApiException.quotaExceeded("存储空间不足，请删除旧文件或在设置里调大总空间");
                 }
             }
         }
@@ -116,8 +134,8 @@ public class FileService {
                         continue;
                     }
                     written += read;
-                    if (written > maxFileSize) {
-                        throw ApiException.tooLarge("文件超过单文件大小上限");
+                    if (maxFileSize > 0 && written > maxFileSize) {
+                        throw ApiException.tooLarge("文件超过单文件大小上限，可在设置里调大");
                     }
                     reserveQuota(read, quota);
                     reserved += read;
@@ -126,6 +144,9 @@ public class FileService {
                 }
             }
             String sha256 = HexFormat.of().formatHex(digest.digest());
+            if (sessionStillValid != null && !sessionStillValid.getAsBoolean()) {
+                throw ApiException.unauthorized("会话已失效，请重新配对后再上传");
+            }
             boolean deduplicated = storage.commitTempFile(tempFile, sha256);
             committed = true;
 
@@ -137,6 +158,7 @@ public class FileService {
                     written,
                     PreviewPolicy.contentTypeFor(name),
                     uploader,
+                    ownerDeviceId,
                     now,
                     resolveExpiry(ttlSeconds, now));
             files.insert(entry);
@@ -163,9 +185,12 @@ public class FileService {
     }
 
     private void reserveQuota(long chunkBytes, long quota) {
+        if (quota <= 0) {
+            return; // 0 表示不限
+        }
         synchronized (quotaLock) {
-            if (usedBytes + inFlightBytes + chunkBytes > quota) {
-                throw ApiException.quotaExceeded("存储配额不足，请删除旧文件或调大配额");
+            if (chunkBytes > quota - usedBytes - inFlightBytes) {
+                throw ApiException.quotaExceeded("存储空间不足，请删除旧文件或在设置里调大总空间");
             }
             inFlightBytes += chunkBytes;
         }
@@ -190,7 +215,7 @@ public class FileService {
         StoredFile file = files.findById(id)
                 .orElseThrow(() -> ApiException.notFound("文件不存在或已过期"));
         if (file.isExpired(Instant.now())) {
-            delete(id);
+            deleteInternal(id);
             throw ApiException.notFound("文件不存在或已过期");
         }
         return file;
@@ -212,8 +237,25 @@ public class FileService {
         }
     }
 
-    /** 删除条目；物理 blob 引用归零时一并删除。 */
+    /**
+     * 按权限删除条目：主机 / can_delete_all / 上传者本人。
+     * 旧版本遗留的无主条目只有主机或 can_delete_all 能删。
+     */
+    public void delete(String id, RequestPrincipal principal) {
+        StoredFile file = files.findById(id)
+                .orElseThrow(() -> ApiException.notFound("文件不存在或已过期"));
+        if (!principal.canDelete(file.ownerDeviceId())) {
+            throw ApiException.forbidden("只能删除自己上传的文件，如需删除他人的请让主机授予权限");
+        }
+        deleteInternal(id);
+    }
+
+    /** 删除条目（内部清理与已通过权限校验的调用）；物理 blob 引用归零时一并删除。 */
     public void delete(String id) {
+        deleteInternal(id);
+    }
+
+    private void deleteInternal(String id) {
         FileRepository.DeleteResult result = files.delete(id);
         if (!result.found()) {
             throw ApiException.notFound("文件不存在或已过期");
@@ -228,6 +270,8 @@ public class FileService {
     /**
      * 定时清理：过期文件、过期剪贴板、过期会话、孤儿 .part、孤儿 blob。
      * 由 SchedulingConfig 按 jfile.cleanup-interval 周期调用，启动时也跑一次。
+     * 与存储迁移互斥：物理删除与孤儿清扫走 StorageService 读锁，
+     * 迁移持写锁期间它们等待，迁移完成后再对新位置生效，不会误删/漏删。
      */
     public void cleanup() {
         Instant now = Instant.now();
@@ -263,7 +307,12 @@ public class FileService {
     private void cleanupOrphanBlobs(Instant now) {
         Set<String> known = files.allBlobShas();
         Instant cutoff = now.minus(ORPHAN_BLOB_MIN_AGE);
-        try (Stream<Path> stream = Files.walk(db.blobsDir(), 3)) {
+        // 与存储迁移互斥：迁移复制期间不扫当前目录，避免误删刚复制/待复制的文件
+        storage.withBlobsDirReadLock(() -> cleanupOrphanBlobsLocked(known, cutoff));
+    }
+
+    private void cleanupOrphanBlobsLocked(Set<String> known, Instant cutoff) {
+        try (Stream<Path> stream = Files.walk(storage.blobsDir(), 3)) {
             stream.filter(Files::isRegularFile)
                     .filter(p -> !Files.isSymbolicLink(p))
                     .filter(p -> !known.contains(p.getFileName().toString()))

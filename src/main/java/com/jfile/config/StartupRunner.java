@@ -1,6 +1,8 @@
 package com.jfile.config;
 
+import com.jfile.db.Database;
 import com.jfile.security.AuthService;
+import com.jfile.service.StorageService;
 import com.jfile.service.FileService;
 import com.jfile.service.SystemInfoService;
 import org.springframework.boot.ApplicationArguments;
@@ -18,11 +20,16 @@ public class StartupRunner implements ApplicationRunner {
     private final AuthService authService;
     private final SystemInfoService systemInfo;
     private final FileService fileService;
+    private final Database db;
+    private final StorageService storage;
 
-    public StartupRunner(AuthService authService, SystemInfoService systemInfo, FileService fileService) {
+    public StartupRunner(AuthService authService, SystemInfoService systemInfo, FileService fileService,
+                         Database db, StorageService storage) {
         this.authService = authService;
         this.systemInfo = systemInfo;
         this.fileService = fileService;
+        this.db = db;
+        this.storage = storage;
     }
 
     @Override
@@ -41,6 +48,8 @@ public class StartupRunner implements ApplicationRunner {
         } else {
             banner.append("  鉴权已关闭（--jfile.auth-enabled=false），局域网内可直接访问\n");
         }
+        banner.append("  数据目录: ").append(db.dataDir()).append("\n");
+        banner.append("  文件存放: ").append(storage.blobsDir()).append("\n");
         banner.append("============================================================\n");
         System.out.println(banner);
 

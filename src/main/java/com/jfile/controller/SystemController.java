@@ -1,6 +1,8 @@
 package com.jfile.controller;
 
+import com.jfile.security.AuthInterceptor;
 import com.jfile.security.AuthService;
+import jakarta.servlet.http.HttpServletRequest;
 import com.jfile.service.EventService;
 import com.jfile.service.FileService;
 import com.jfile.service.RuntimeConfig;
@@ -65,12 +67,13 @@ public class SystemController {
     }
 
     /**
-     * SSE 实时事件流：file.created / file.deleted /
-     * clipboard.created / clipboard.deleted / clipboard.cleared。
+     * SSE 实时事件流：file.created / file.deleted / clipboard.* /
+     * settings.changed / storage.changed / device.permissions / device.revoked。
      * 浏览器用 EventSource 订阅（同源自动带会话 Cookie）。
      */
     @GetMapping(value = "/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter events() {
-        return eventService.register();
+    public SseEmitter events(HttpServletRequest request) {
+        // 连接绑定设备，主机踢下线时能断开对应 SSE
+        return eventService.register(AuthInterceptor.principal(request).deviceId());
     }
 }

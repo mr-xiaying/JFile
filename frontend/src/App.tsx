@@ -3,6 +3,7 @@ import { api, ApiError, onUnauthorized, uploadFile } from './api';
 import type {
   ClipboardDto,
   FileDto,
+  MeResponse,
   SystemInfo,
   TtlOption,
   UploadTask,
@@ -11,6 +12,7 @@ import Header, { type Tab } from './components/Header';
 import PinPairing, { guessDeviceName } from './components/PinPairing';
 import FilesPanel from './components/FilesPanel';
 import ClipboardPanel from './components/ClipboardPanel';
+import SettingsPanel from './components/SettingsPanel';
 import QrModal from './components/QrModal';
 import PreviewModal from './components/PreviewModal';
 import Toasts, { type Toast } from './components/Toasts';
@@ -19,6 +21,7 @@ type AuthState = 'loading' | 'pairing' | 'ready';
 
 export default function App() {
   const [authState, setAuthState] = useState<AuthState>('loading');
+  const [me, setMe] = useState<MeResponse | null>(null);
   const [tab, setTab] = useState<Tab>('files');
   const [files, setFiles] = useState<FileDto[]>([]);
   const [fileTotal, setFileTotal] = useState(0);
@@ -61,6 +64,15 @@ export default function App() {
     setInfo(await api.systemInfo());
   }, []);
 
+  const refreshMe = useCallback(async () => {
+    const next = await api.me();
+    setMe(next);
+    if (!next.paired) {
+      setAuthState('pairing');
+    }
+    return next;
+  }, []);
+
   const refreshAll = useCallback(async () => {
     await Promise.allSettled([refreshFiles(), refreshClipboard(), refreshInfo()]);
   }, [refreshFiles, refreshClipboard, refreshInfo]);
@@ -75,8 +87,9 @@ export default function App() {
       window.history.replaceState(null, '', window.location.pathname);
       api
         .pairQr(pairToken, guessDeviceName())
-        .then(() => {
+        .then(async () => {
           toast('success', '扫码配对成功');
+          await refreshMe().catch(() => undefined);
           setAuthState('ready');
         })
         .catch((e: unknown) => {
@@ -87,9 +100,12 @@ export default function App() {
     }
     api
       .me()
-      .then((me) => setAuthState(me.paired ? 'ready' : 'pairing'))
+      .then((next) => {
+        setMe(next);
+        setAuthState(next.paired ? 'ready' : 'pairing');
+      })
       .catch(() => setAuthState('pairing'));
-  }, [toast]);
+  }, [toast, refreshMe]);
 
   useEffect(() => {
     if (authState === 'ready') {
@@ -113,17 +129,36 @@ export default function App() {
     source.addEventListener('clipboard.created', onClipboardEvent);
     source.addEventListener('clipboard.deleted', onClipboardEvent);
     source.addEventListener('clipboard.cleared', onClipboardEvent);
+    const onPermissionEvent = () => {
+      // 主机授予/收回权限、踢下线、改设置：重新拉身份与列表，界面立即跟上
+      void refreshMe().catch(() => undefined);
+      void refreshFiles();
+      void refreshClipboard();
+      void refreshInfo();
+    };
+    source.addEventListener('device.permissions', onPermissionEvent);
+    source.addEventListener('device.revoked', onPermissionEvent);
+    source.addEventListener('settings.changed', onPermissionEvent);
+    source.addEventListener('storage.changed', onPermissionEvent);
     source.onerror = () => {
       // EventSource 会自动重连；若是会话失效则切回配对页
       api
         .me()
-        .then((me) => {
-          if (!me.paired) setAuthState('pairing');
+        .then((next) => {
+          setMe(next);
+          if (!next.paired) setAuthState('pairing');
         })
         .catch(() => undefined);
     };
     return () => source.close();
-  }, [authState, refreshFiles, refreshClipboard, refreshInfo]);
+  }, [authState, refreshFiles, refreshClipboard, refreshInfo, refreshMe]);
+
+  // 权限被收回时若正停在设置页，退回文件页
+  useEffect(() => {
+    if (tab === 'settings' && me && !me.hostAdmin && !me.canConfigure) {
+      setTab('files');
+    }
+  }, [tab, me]);
 
   const runUpload = useCallback(
     async (file: File): Promise<string | null> => {
@@ -289,6 +324,17 @@ export default function App() {
     [refreshClipboard, toast],
   );
 
+  const canDeleteOwned = useCallback(
+    (ownerDeviceId: string | null) =>
+      Boolean(
+        me &&
+          (me.hostAdmin ||
+            me.canDeleteAll ||
+            (me.deviceId !== null && me.deviceId === ownerDeviceId)),
+      ),
+    [me],
+  );
+
   if (authState === 'loading') {
     return (
       <div className="flex min-h-full items-center justify-center">
@@ -300,7 +346,13 @@ export default function App() {
   if (authState === 'pairing') {
     return (
       <>
-        <PinPairing onPaired={() => setAuthState('ready')} toast={toast} />
+        <PinPairing
+          onPaired={() => {
+            void refreshMe().catch(() => undefined);
+            setAuthState('ready');
+          }}
+          toast={toast}
+        />
         <Toasts toasts={toasts} />
       </>
     );
@@ -308,7 +360,14 @@ export default function App() {
 
   return (
     <div className="min-h-full">
-      <Header tab={tab} onTabChange={setTab} info={info} onOpenQr={() => setQrOpen(true)} />
+      <Header
+        tab={tab}
+        onTabChange={setTab}
+        info={info}
+        onOpenQr={() => setQrOpen(true)}
+        showSettings={Boolean(me && (me.hostAdmin || me.canConfigure))}
+        showQr={Boolean(me && (me.hostAdmin || me.canConfigure || !me.authEnabled))}
+      />
 
       <main className="mx-auto max-w-[1120px] px-4 py-5 sm:px-6 sm:py-7">
         {tab === 'files' ? (
@@ -320,8 +379,18 @@ export default function App() {
             onTtlChange={setTtl}
             onPickFiles={enqueueUploads}
             onDelete={(file) => void handleDeleteFile(file)}
+            canDelete={(file) => canDeleteOwned(file.ownerDeviceId)}
             onPreview={setPreview}
             toast={toast}
+          />
+        ) : tab === 'settings' && me ? (
+          <SettingsPanel
+            me={me}
+            toast={toast}
+            onConfigChanged={() => {
+              void refreshInfo();
+              void refreshFiles();
+            }}
           />
         ) : (
           <ClipboardPanel
@@ -346,6 +415,8 @@ export default function App() {
                   toast('error', e instanceof Error ? e.message : '清空失败'),
                 );
             }}
+            canDelete={(item) => canDeleteOwned(item.ownerDeviceId)}
+            canClearAll={Boolean(me && (me.hostAdmin || me.canDeleteAll))}
             toast={toast}
           />
         )}

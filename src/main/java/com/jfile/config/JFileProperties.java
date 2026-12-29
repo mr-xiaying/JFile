@@ -13,8 +13,14 @@ import java.time.Duration;
 @ConfigurationProperties(prefix = "jfile")
 public class JFileProperties {
 
-    /** 数据目录：blobs/、tmp/、jfile.db 都在它下面。 */
-    private Path dataDir = Path.of(System.getProperty("user.home"), "jfile-data");
+    /** 数据目录：jfile.db、tmp/ 和默认 blobs/ 在它下面。默认程序旁 ./jfile-data（相对 JAR 所在目录），不进用户主目录。 */
+    private Path dataDir = Path.of("jfile-data");
+
+    /**
+     * 文件存放位置（blobs 目录）的初始值；留空用 dataDir/blobs。
+     * 设置面板迁移后以 settings 表里持久化的路径为准，这里只决定第一次启动。
+     */
+    private Path storageDir;
 
     /** 是否启用 PIN 配对鉴权。关闭后局域网内任何设备可直接访问，仅建议可信网络使用。 */
     private boolean authEnabled = true;
@@ -46,6 +52,14 @@ public class JFileProperties {
 
     public void setDataDir(Path dataDir) {
         this.dataDir = dataDir;
+    }
+
+    public Path getStorageDir() {
+        return storageDir;
+    }
+
+    public void setStorageDir(Path storageDir) {
+        this.storageDir = storageDir;
     }
 
     public boolean isAuthEnabled() {

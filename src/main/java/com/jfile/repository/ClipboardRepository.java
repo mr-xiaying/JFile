@@ -11,6 +11,7 @@ import java.sql.Types;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /** 跨端剪贴板历史的持久化。 */
 @Repository
@@ -25,22 +26,41 @@ public class ClipboardRepository {
     public void insert(ClipboardItem item) {
         synchronized (db.lock()) {
             try (PreparedStatement ps = db.connection().prepareStatement("""
-                    INSERT INTO clipboard(id, type, content, file_id, sender, created_at, expires_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)""")) {
+                    INSERT INTO clipboard(id, type, content, file_id, sender, owner_device_id, created_at, expires_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)""")) {
                 ps.setString(1, item.id());
                 ps.setString(2, item.type());
                 ps.setString(3, item.content());
                 ps.setString(4, item.fileId());
                 ps.setString(5, item.sender());
-                ps.setLong(6, item.createdAt().toEpochMilli());
-                if (item.expiresAt() == null) {
-                    ps.setNull(7, Types.INTEGER);
+                if (item.ownerDeviceId() == null) {
+                    ps.setNull(6, Types.VARCHAR);
                 } else {
-                    ps.setLong(7, item.expiresAt().toEpochMilli());
+                    ps.setString(6, item.ownerDeviceId());
+                }
+                ps.setLong(7, item.createdAt().toEpochMilli());
+                if (item.expiresAt() == null) {
+                    ps.setNull(8, Types.INTEGER);
+                } else {
+                    ps.setLong(8, item.expiresAt().toEpochMilli());
                 }
                 ps.executeUpdate();
             } catch (SQLException e) {
                 throw new IllegalStateException("写入剪贴板记录失败", e);
+            }
+        }
+    }
+
+    public Optional<ClipboardItem> findById(String id) {
+        synchronized (db.lock()) {
+            try (PreparedStatement ps = db.connection().prepareStatement(
+                    "SELECT * FROM clipboard WHERE id = ?")) {
+                ps.setString(1, id);
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next() ? Optional.of(mapRow(rs)) : Optional.empty();
+                }
+            } catch (SQLException e) {
+                throw new IllegalStateException("查询剪贴板记录失败", e);
             }
         }
     }
@@ -110,6 +130,7 @@ public class ClipboardRepository {
                 rs.getString("content"),
                 rs.getString("file_id"),
                 rs.getString("sender"),
+                rs.getString("owner_device_id"),
                 Instant.ofEpochMilli(rs.getLong("created_at")),
                 expiresAt);
     }

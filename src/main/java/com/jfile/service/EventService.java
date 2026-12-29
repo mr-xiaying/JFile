@@ -7,6 +7,8 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -21,21 +23,52 @@ public class EventService {
     private static final long EMITTER_TIMEOUT_MS = 30 * 60 * 1000L;
 
     private final List<SseEmitter> emitters = new CopyOnWriteArrayList<>();
+    /** 连接归属的设备（主机/访客为 null），踢下线时据此断开对应 SSE。 */
+    private final Map<SseEmitter, String> emitterDevices = new ConcurrentHashMap<>();
 
     /** 注册一个 SSE 连接并立即发一条 connected 事件确认链路。 */
     public SseEmitter register() {
+        return register(null);
+    }
+
+    public SseEmitter register(String deviceId) {
         SseEmitter emitter = new SseEmitter(EMITTER_TIMEOUT_MS);
         emitters.add(emitter);
-        emitter.onCompletion(() -> emitters.remove(emitter));
-        emitter.onTimeout(() -> emitters.remove(emitter));
-        emitter.onError(e -> emitters.remove(emitter));
+        if (deviceId != null) {
+            emitterDevices.put(emitter, deviceId);
+        }
+        emitter.onCompletion(() -> remove(emitter));
+        emitter.onTimeout(() -> remove(emitter));
+        emitter.onError(e -> remove(emitter));
         try {
             emitter.send(SseEmitter.event().name("connected").data("ok"));
         } catch (IOException e) {
-            emitters.remove(emitter);
+            remove(emitter);
             emitter.completeWithError(e);
         }
         return emitter;
+    }
+
+    private void remove(SseEmitter emitter) {
+        emitters.remove(emitter);
+        emitterDevices.remove(emitter);
+    }
+
+    /** 踢下线 / 忘记设备时断开该设备的 SSE，免得它继续收到实时事件。 */
+    public void closeDevice(String deviceId) {
+        if (deviceId == null) {
+            return;
+        }
+        for (Map.Entry<SseEmitter, String> entry : emitterDevices.entrySet()) {
+            if (deviceId.equals(entry.getValue())) {
+                remove(entry.getKey());
+                try {
+                    entry.getKey().complete();
+                } catch (RuntimeException ignored) {
+                    // 连接已断开，忽略
+                }
+            }
+        }
     }
 
     /** 向全部在线设备广播事件；发送失败的连接直接摘除。 */
@@ -44,7 +77,7 @@ public class EventService {
             try {
                 emitter.send(SseEmitter.event().name(eventName).data(data));
             } catch (IOException | IllegalStateException e) {
-                emitters.remove(emitter);
+                remove(emitter);
                 try {
                     emitter.complete();
                 } catch (RuntimeException ignored) {
@@ -60,7 +93,7 @@ public class EventService {
             try {
                 emitter.send(SseEmitter.event().comment("ping"));
             } catch (IOException | IllegalStateException e) {
-                emitters.remove(emitter);
+                remove(emitter);
             }
         }
     }

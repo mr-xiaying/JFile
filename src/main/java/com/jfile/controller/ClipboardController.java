@@ -2,6 +2,7 @@ package com.jfile.controller;
 
 import com.jfile.model.ClipboardItem;
 import com.jfile.security.AuthInterceptor;
+import com.jfile.security.RequestPrincipal;
 import com.jfile.service.ClipboardService;
 import com.jfile.util.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -35,13 +36,14 @@ public class ClipboardController {
     }
 
     public record ClipboardDto(String id, String type, String content, String fileId,
-                               String imageUrl, String sender, String createdAt, String expiresAt) {
+                               String imageUrl, String sender, String ownerDeviceId,
+                               String createdAt, String expiresAt) {
         static ClipboardDto from(ClipboardItem item) {
             String imageUrl = "image".equals(item.type()) && item.fileId() != null
                     ? "/api/v2/files/" + item.fileId() + "/content"
                     : null;
             return new ClipboardDto(item.id(), item.type(), item.content(), item.fileId(),
-                    imageUrl, item.sender(), item.createdAt().toString(),
+                    imageUrl, item.sender(), item.ownerDeviceId(), item.createdAt().toString(),
                     item.expiresAt() == null ? null : item.expiresAt().toString());
         }
     }
@@ -58,23 +60,25 @@ public class ClipboardController {
         if (body == null || body.type() == null) {
             throw ApiException.badRequest("缺少剪贴板类型");
         }
-        String sender = (String) request.getAttribute(AuthInterceptor.ATTR_DEVICE_NAME);
+        RequestPrincipal principal = AuthInterceptor.principal(request);
         ClipboardItem item = switch (body.type()) {
-            case "text" -> clipboardService.addText(body.content(), sender);
-            case "image" -> clipboardService.addImage(body.fileId(), sender);
+            case "text" -> clipboardService.addText(
+                    body.content(), principal.deviceName(), principal.deviceId());
+            case "image" -> clipboardService.addImage(
+                    body.fileId(), principal.deviceName(), principal.deviceId());
             default -> throw ApiException.badRequest("不支持的剪贴板类型");
         };
         return ResponseEntity.status(HttpStatus.CREATED).body(ClipboardDto.from(item));
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> delete(@PathVariable String id) {
-        clipboardService.delete(id);
+    public ResponseEntity<Void> delete(@PathVariable String id, HttpServletRequest request) {
+        clipboardService.delete(id, AuthInterceptor.principal(request));
         return ResponseEntity.noContent().build();
     }
 
     @DeleteMapping
-    public Map<String, Integer> clearAll() {
-        return Map.of("removed", clipboardService.clearAll());
+    public Map<String, Integer> clearAll(HttpServletRequest request) {
+        return Map.of("removed", clipboardService.clearAll(AuthInterceptor.principal(request)));
     }
 }

@@ -2,16 +2,20 @@ import { QrCode } from 'lucide-react';
 import type { SystemInfo } from '../types';
 import { formatBytes } from '../format';
 
-export type Tab = 'files' | 'clipboard';
+export type Tab = 'files' | 'clipboard' | 'settings';
 
 interface Props {
   tab: Tab;
   onTabChange: (tab: Tab) => void;
   info: SystemInfo | null;
   onOpenQr: () => void;
+  /** 主机或 can_configure 设备才显示设置页签 */
+  showSettings: boolean;
+  /** 主机或 can_configure 设备才能邀请新设备扫码 */
+  showQr: boolean;
 }
 
-export default function Header({ tab, onTabChange, info, onOpenQr }: Props) {
+export default function Header({ tab, onTabChange, info, onOpenQr, showSettings, showQr }: Props) {
   const used = info?.usedBytes ?? 0;
   const quota = info?.quotaBytes ?? 0;
   const percent = quota > 0 ? Math.min(100, (used / quota) * 100) : 0;
@@ -29,7 +33,11 @@ export default function Header({ tab, onTabChange, info, onOpenQr }: Props) {
           )}
         </div>
 
-        <nav className="order-3 col-span-2 grid grid-cols-2 border-t border-[#E4E4E7] md:order-none md:col-span-1 md:flex md:border-t-0">
+        <nav
+          className={`order-3 col-span-2 grid border-t border-[#E4E4E7] md:order-none md:col-span-1 md:flex md:border-t-0 ${
+            showSettings ? 'grid-cols-3' : 'grid-cols-2'
+          }`}
+        >
           <TabButton
             active={tab === 'files'}
             label="01. FILES"
@@ -40,12 +48,19 @@ export default function Header({ tab, onTabChange, info, onOpenQr }: Props) {
             label="02. CLIPBOARD"
             onClick={() => onTabChange('clipboard')}
           />
+          {showSettings && (
+            <TabButton
+              active={tab === 'settings'}
+              label="03. SETTINGS"
+              onClick={() => onTabChange('settings')}
+            />
+          )}
         </nav>
 
         <div className="flex h-14 items-center justify-end gap-3 sm:gap-4">
           <div className="hidden items-center gap-2.5 sm:flex" title="存储配额占用">
             <span className="num text-[11px] whitespace-nowrap text-[#71717A]">
-              {formatBytes(used)} / {formatBytes(quota)}
+              {formatBytes(used)} / {quota > 0 ? formatBytes(quota) : '不限'}
             </span>
             <span className="block h-[3px] w-20 bg-[#E4E4E7]">
               <span
@@ -57,6 +72,7 @@ export default function Header({ tab, onTabChange, info, onOpenQr }: Props) {
               />
             </span>
           </div>
+          {showQr && (
           <button
             type="button"
             onClick={onOpenQr}
@@ -65,6 +81,7 @@ export default function Header({ tab, onTabChange, info, onOpenQr }: Props) {
             <QrCode size={15} strokeWidth={1.5} />
             扫码连接
           </button>
+          )}
         </div>
       </div>
     </header>

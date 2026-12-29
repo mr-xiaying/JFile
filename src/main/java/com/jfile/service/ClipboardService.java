@@ -3,6 +3,7 @@ package com.jfile.service;
 import com.jfile.model.ClipboardItem;
 import com.jfile.model.StoredFile;
 import com.jfile.repository.ClipboardRepository;
+import com.jfile.security.RequestPrincipal;
 import com.jfile.util.ApiException;
 import org.springframework.stereotype.Service;
 
@@ -39,6 +40,10 @@ public class ClipboardService {
     }
 
     public ClipboardItem addText(String content, String sender) {
+        return addText(content, sender, null);
+    }
+
+    public ClipboardItem addText(String content, String sender, String ownerDeviceId) {
         if (content == null || content.isBlank()) {
             throw ApiException.badRequest("剪贴板内容不能为空");
         }
@@ -47,11 +52,15 @@ public class ClipboardService {
         }
         return save(new ClipboardItem(
                 UUID.randomUUID().toString(), "text", content, null,
-                normalizeSender(sender), Instant.now(), expiry()));
+                normalizeSender(sender), ownerDeviceId, Instant.now(), expiry()));
     }
 
     /** 图片剪贴板：先走文件上传拿到条目 id，再在这里引用。 */
     public ClipboardItem addImage(String fileId, String sender) {
+        return addImage(fileId, sender, null);
+    }
+
+    public ClipboardItem addImage(String fileId, String sender, String ownerDeviceId) {
         if (fileId == null || fileId.isBlank()) {
             throw ApiException.badRequest("缺少图片文件标识");
         }
@@ -61,7 +70,7 @@ public class ClipboardService {
         }
         return save(new ClipboardItem(
                 UUID.randomUUID().toString(), "image", null, file.id(),
-                normalizeSender(sender), Instant.now(), expiry()));
+                normalizeSender(sender), ownerDeviceId, Instant.now(), expiry()));
     }
 
     public void delete(String id) {
@@ -69,6 +78,24 @@ public class ClipboardService {
             throw ApiException.notFound("剪贴板记录不存在");
         }
         events.publish("clipboard.deleted", java.util.Map.of("id", id));
+    }
+
+    /** 按权限删除：主机 / can_delete_all / 发送者本人。 */
+    public void delete(String id, RequestPrincipal principal) {
+        ClipboardItem item = clipboard.findById(id)
+                .orElseThrow(() -> ApiException.notFound("剪贴板记录不存在"));
+        if (!principal.canDelete(item.ownerDeviceId())) {
+            throw ApiException.forbidden("只能删除自己发送的记录，如需删除他人的请让主机授予权限");
+        }
+        delete(id);
+    }
+
+    /** 清空全部是管理动作：仅主机或 can_delete_all。 */
+    public int clearAll(RequestPrincipal principal) {
+        if (!principal.hostAdmin() && !principal.canDeleteAll()) {
+            throw ApiException.forbidden("清空全部记录需要主机授予删除全部的权限");
+        }
+        return clearAll();
     }
 
     public int clearAll() {

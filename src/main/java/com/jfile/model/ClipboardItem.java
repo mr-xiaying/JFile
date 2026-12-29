@@ -12,6 +12,7 @@ public record ClipboardItem(
         String content,
         String fileId,
         String sender,
+        String ownerDeviceId,
         Instant createdAt,
         Instant expiresAt
 ) {

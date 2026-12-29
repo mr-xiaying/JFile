@@ -29,7 +29,8 @@ class AuthServiceTest {
         properties.setDataDir(tempDir);
         properties.setPin("123456");
         db = new Database(tempDir);
-        authService = new AuthService(properties, new SessionRepository(db));
+        authService = new AuthService(properties, new SessionRepository(db),
+                new com.jfile.repository.DeviceRepository(db), new com.jfile.service.EventService());
     }
 
     @AfterEach
@@ -41,7 +42,7 @@ class AuthServiceTest {
     void pairWithCorrectPinIssuesWorkingSession() {
         AuthService.PairResult result = authService.pair("192.168.1.20", "123456", "小米手机");
         assertEquals("小米手机", result.deviceName());
-        assertEquals("小米手机", authService.authenticate(result.token()).orElseThrow());
+        assertEquals("小米手机", authService.authenticate(result.token()).orElseThrow().deviceName());
 
         authService.logout(result.token());
         assertTrue(authService.authenticate(result.token()).isEmpty());
@@ -66,7 +67,7 @@ class AuthServiceTest {
         AuthService.QrToken first = authService.issueQrToken();
         AuthService.PairResult result =
                 authService.pairWithQrToken("192.168.1.30", first.token(), "扫码手机");
-        assertEquals("扫码手机", authService.authenticate(result.token()).orElseThrow());
+        assertEquals("扫码手机", authService.authenticate(result.token()).orElseThrow().deviceName());
 
         // 有效期内可多人扫码（班长发群里全班扫）
         authService.pairWithQrToken("192.168.1.31", first.token(), "同学手机");
@@ -83,6 +84,7 @@ class AuthServiceTest {
         JFileProperties bad = new JFileProperties();
         bad.setPin("abc");
         assertThrows(IllegalStateException.class,
-                () -> new AuthService(bad, new SessionRepository(db)));
+                () -> new AuthService(bad, new SessionRepository(db),
+                        new com.jfile.repository.DeviceRepository(db), new com.jfile.service.EventService()));
     }
 }
