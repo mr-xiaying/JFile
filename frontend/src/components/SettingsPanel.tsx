@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { FolderInput, HardDrive, Save, ShieldCheck, Trash2, UserX } from 'lucide-react';
+import { ChevronDown, FolderInput, Monitor, Save, ShieldCheck, Smartphone, Trash2, UserX } from 'lucide-react';
 import { api } from '../api';
 import type { AdminConfig, DeviceDto, MeResponse } from '../types';
 import { formatBytes, formatTime } from '../format';
@@ -39,6 +39,7 @@ export default function SettingsPanel({ me, toast, onConfigChanged }: Props) {
   const [migrating, setMigrating] = useState(false);
 
   const [confirmForgetId, setConfirmForgetId] = useState<string | null>(null);
+  const [showStorageEditor, setShowStorageEditor] = useState(false);
   const [nameDrafts, setNameDrafts] = useState<Record<string, string>>({});
 
   const applyConfig = useCallback((next: AdminConfig) => {
@@ -181,7 +182,7 @@ export default function SettingsPanel({ me, toast, onConfigChanged }: Props) {
   };
 
   if (loading) {
-    return <p className="num py-10 text-center text-xs tracking-[0.2em] text-[#71717A]">LOADING…</p>;
+    return <p className="py-10 text-center text-sm text-zinc-400">加载中…</p>;
   }
   if (!config) {
     return <p className="py-10 text-center text-sm text-[#71717A]">设置加载失败，请刷新重试</p>;
@@ -190,13 +191,14 @@ export default function SettingsPanel({ me, toast, onConfigChanged }: Props) {
   const storageChanged = storagePath.trim() !== config.storageDir;
 
   return (
-    <section className="space-y-5">
+    <section className="mx-auto max-w-[760px] space-y-4">
       {/* 容量设置 */}
-      <div className="rounded-[4px] border border-[#E4E4E7] bg-white">
-        <SectionTitle index="01" title="存储空间" hint="0 / 不限表示不设上限" />
-        <div className="grid gap-4 px-4 py-4 sm:grid-cols-2 sm:px-5">
+      <div className="rounded-2xl border border-zinc-200/80 bg-white shadow-sm">
+        <SectionTitle title="存储空间" />
+        <div className="divide-y divide-zinc-100 px-4 sm:px-5">
           <CapacityField
             label="单文件大小上限"
+            hint="超过这个大小的文件会被拒绝"
             unlimited={maxUnlimited}
             onUnlimitedChange={setMaxUnlimited}
             value={maxValue}
@@ -206,6 +208,7 @@ export default function SettingsPanel({ me, toast, onConfigChanged }: Props) {
           />
           <CapacityField
             label="总存储空间"
+            hint={`已用 ${formatBytes(config.usedBytes)} · ${config.fileCount} 个文件`}
             unlimited={quotaUnlimited}
             onUnlimitedChange={setQuotaUnlimited}
             value={quotaValue}
@@ -213,23 +216,24 @@ export default function SettingsPanel({ me, toast, onConfigChanged }: Props) {
             unit={quotaUnit}
             onUnitChange={setQuotaUnit}
           />
-          <label className="block">
-            <span className="text-[13px] font-medium">新文件默认存活时间</span>
+          <div className="flex flex-wrap items-center justify-between gap-3 py-3.5">
+            <div>
+              <p className="text-sm font-medium text-zinc-900">新文件默认存活时间</p>
+              <p className="mt-0.5 text-xs text-zinc-400">到期后自动清理</p>
+            </div>
             <select
               value={ttlSeconds}
               onChange={(e) => setTtlSeconds(Number(e.target.value))}
-              className="mt-1.5 h-9 w-full rounded-[3px] border border-[#E4E4E7] bg-white px-2 text-sm outline-none focus:border-[#18181B]"
+              className="h-9 w-[180px] rounded-lg border border-zinc-200 bg-white px-2.5 text-sm outline-none focus:border-zinc-400"
             >
               <option value={3600}>1 小时</option>
               <option value={86400}>24 小时</option>
               <option value={604800}>7 天</option>
               <option value={0}>永不过期</option>
             </select>
-          </label>
-          <div className="flex items-end justify-between gap-3">
-            <p className="num text-[11px] leading-relaxed text-[#71717A]">
-              已用 {formatBytes(config.usedBytes)} · {config.fileCount} 个文件
-              <br />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 py-3.5">
+            <p className="text-xs text-zinc-400">
               存放位置磁盘可用{' '}
               {config.storageUsableBytes >= 0 ? formatBytes(config.storageUsableBytes) : '未知'}
             </p>
@@ -237,9 +241,9 @@ export default function SettingsPanel({ me, toast, onConfigChanged }: Props) {
               type="button"
               onClick={() => void saveConfig()}
               disabled={savingConfig}
-              className="flex h-9 shrink-0 items-center gap-1.5 rounded-[3px] bg-[#FF4F00] px-3.5 text-[13px] font-semibold text-white disabled:opacity-40"
+              className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-zinc-900 px-4 text-[13px] font-medium text-white transition-colors hover:bg-zinc-700 disabled:opacity-40"
             >
-              <Save size={15} strokeWidth={1.5} />
+              <Save size={15} strokeWidth={1.8} />
               {savingConfig ? '保存中…' : '保存设置'}
             </button>
           </div>
@@ -247,64 +251,84 @@ export default function SettingsPanel({ me, toast, onConfigChanged }: Props) {
       </div>
 
       {/* 文件存放位置 */}
-      <div className="rounded-[4px] border border-[#E4E4E7] bg-white">
-        <SectionTitle index="02" title="文件存放位置" hint="大文件实际落盘的目录" />
-        <div className="space-y-3 px-4 py-4 sm:px-5">
-          <dl className="num space-y-1 text-[12px] leading-relaxed text-[#71717A]">
-            <div className="flex flex-wrap gap-x-2">
-              <dt className="shrink-0 font-semibold text-[#18181B]">数据目录</dt>
-              <dd className="break-all">{config.dataDir}（数据库与设置，不随迁移走）</dd>
+      <div className="rounded-2xl border border-zinc-200/80 bg-white shadow-sm">
+        <SectionTitle title="文件存放位置" />
+        <div className="px-4 py-4 sm:px-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs text-zinc-400">当前生效路径</p>
+              <p className="mt-1 truncate text-sm font-medium text-zinc-900" title={config.storageDir}>
+                {config.storageDir}
+              </p>
             </div>
-            <div className="flex flex-wrap gap-x-2">
-              <dt className="shrink-0 font-semibold text-[#18181B]">当前存放</dt>
-              <dd className="break-all">{config.storageDir}</dd>
-            </div>
-            <div className="flex flex-wrap gap-x-2">
-              <dt className="shrink-0 font-semibold text-[#18181B]">默认存放</dt>
-              <dd className="break-all">{config.defaultStorageDir}</dd>
-            </div>
-          </dl>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <input
-              value={storagePath}
-              onChange={(e) => {
-                setStoragePath(e.target.value);
-                setConfirmMigrate(false);
-              }}
-              placeholder="例如 D:\JFileFiles 或 /data/jfile-files（不存在会自动创建）"
-              className="num h-9 min-w-0 flex-1 rounded-[3px] border border-[#E4E4E7] bg-white px-3 text-[13px] outline-none focus:border-[#18181B]"
-            />
-            {confirmMigrate ? (
-              <button
-                type="button"
-                onClick={() => void migrate()}
-                disabled={migrating}
-                className="num h-9 shrink-0 rounded-[3px] bg-[#FF4F00] px-3.5 text-[12px] font-semibold whitespace-nowrap text-white disabled:opacity-40"
-              >
-                {migrating ? '迁移中…' : '确认迁移'}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmMigrate(true)}
-                disabled={!storageChanged || migrating}
-                className="flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-[3px] border border-[#18181B] px-3.5 text-[13px] font-medium transition-colors enabled:hover:bg-[#18181B] enabled:hover:text-white disabled:opacity-35"
-              >
-                <FolderInput size={15} strokeWidth={1.5} />
-                迁移到此位置
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setShowStorageEditor((v) => !v)}
+              className="flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-zinc-200 px-3.5 text-[13px] font-medium text-zinc-700 transition-colors hover:bg-zinc-50"
+            >
+              <FolderInput size={15} strokeWidth={1.8} />
+              更改位置
+              <ChevronDown
+                size={14}
+                strokeWidth={1.8}
+                className={`transition-transform ${showStorageEditor ? 'rotate-180' : ''}`}
+              />
+            </button>
           </div>
-          <p className="text-[12px] leading-relaxed text-[#71717A]">
-            迁移会把已有文件复制到新位置并逐个校验，全部成功后才切换；旧位置保留作备份不会自动删除，
-            失败则原位置不变。迁移期间新上传的落盘会短暂等待。
-          </p>
+
+          {showStorageEditor && (
+            <div className="mt-4 space-y-3 rounded-xl bg-zinc-50 p-3.5">
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  value={storagePath}
+                  onChange={(e) => {
+                    setStoragePath(e.target.value);
+                    setConfirmMigrate(false);
+                  }}
+                  placeholder="例如 D:\JFileFiles（不存在会自动创建）"
+                  className="num h-9 min-w-0 flex-1 rounded-lg border border-zinc-200 bg-white px-3 text-[13px] outline-none focus:border-zinc-400"
+                />
+                {confirmMigrate ? (
+                  <button
+                    type="button"
+                    onClick={() => void migrate()}
+                    disabled={migrating}
+                    className="h-9 shrink-0 rounded-full bg-[#FF4F00] px-4 text-[13px] font-semibold whitespace-nowrap text-white disabled:opacity-40"
+                  >
+                    {migrating ? '迁移中…' : '确认迁移'}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmMigrate(true)}
+                    disabled={!storageChanged || migrating}
+                    className="h-9 shrink-0 rounded-full bg-zinc-900 px-4 text-[13px] font-medium whitespace-nowrap text-white transition-colors enabled:hover:bg-zinc-700 disabled:opacity-35"
+                  >
+                    迁移到此位置
+                  </button>
+                )}
+              </div>
+              <details className="text-xs leading-relaxed text-zinc-400">
+                <summary className="cursor-pointer select-none hover:text-zinc-600">
+                  迁移说明与目录详情
+                </summary>
+                <div className="num mt-2 space-y-1 break-all">
+                  <p>数据目录：{config.dataDir}（数据库与设置，不随迁移走）</p>
+                  <p>默认存放：{config.defaultStorageDir}</p>
+                </div>
+                <p className="mt-2">
+                  迁移会把已有文件复制到新位置并逐个校验，全部成功后才切换；旧位置保留作备份不会自动删除，
+                  失败则原位置不变。迁移期间新上传的落盘会短暂等待。
+                </p>
+              </details>
+            </div>
+          )}
         </div>
       </div>
 
       {/* 设备权限（仅主机） */}
-      <div className="rounded-[4px] border border-[#E4E4E7] bg-white">
-        <SectionTitle index="03" title="设备权限" hint="主机最高权限，不可撤销" />
+      <div className="rounded-2xl border border-zinc-200/80 bg-white shadow-sm">
+        <SectionTitle title="设备权限" hint="主机拥有最高权限" />
         {!me.hostAdmin ? (
           <p className="px-4 py-4 text-sm leading-relaxed text-[#71717A] sm:px-5">
             你这台设备已被主机授予修改设置的权限，但设备权限管理只能在主机上操作
@@ -315,10 +339,17 @@ export default function SettingsPanel({ me, toast, onConfigChanged }: Props) {
             还没有配对过的设备。手机扫码或输入 PIN 配对后会出现在这里。
           </p>
         ) : (
-          <ul className="divide-y divide-[#E4E4E7]">
+          <ul className="divide-y divide-zinc-100">
             {devices.map((device) => (
-              <li key={device.id} className="px-4 py-3.5 sm:px-5">
+              <li key={device.id} className="px-4 py-3.5 sm:px-5" title={device.userAgent ?? undefined}>
                 <div className="flex flex-wrap items-center gap-2">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-zinc-50 text-zinc-500">
+                    {/Mobile|Android|iPhone|iPad/i.test(device.userAgent ?? '') ? (
+                      <Smartphone size={17} strokeWidth={1.8} />
+                    ) : (
+                      <Monitor size={17} strokeWidth={1.8} />
+                    )}
+                  </span>
                   <input
                     value={nameDrafts[device.id] ?? device.name ?? ''}
                     onChange={(e) =>
@@ -326,7 +357,7 @@ export default function SettingsPanel({ me, toast, onConfigChanged }: Props) {
                     }
                     onBlur={() => void rename(device)}
                     aria-label="设备名"
-                    className="h-8 min-w-0 flex-1 rounded-[3px] border border-transparent px-2 text-sm font-medium outline-none hover:border-[#E4E4E7] focus:border-[#18181B] sm:max-w-56"
+                    className="h-8 min-w-0 flex-1 rounded-lg border border-transparent px-2 text-sm font-medium outline-none hover:border-zinc-200 focus:border-zinc-400 sm:max-w-56"
                   />
                   <span className="num text-[11px] text-[#71717A]">
                     最近活跃 {formatTime(device.lastSeenAt)}
@@ -336,7 +367,7 @@ export default function SettingsPanel({ me, toast, onConfigChanged }: Props) {
                       type="button"
                       onClick={() => void kick(device)}
                       title="踢下线（权限保留）"
-                      className="flex h-8 items-center gap-1 rounded-[3px] px-2 text-[12px] text-[#71717A] transition-colors hover:bg-[#FAFAFA] hover:text-[#18181B]"
+                      className="flex h-8 items-center gap-1 rounded-lg px-2 text-[12px] text-[#71717A] transition-colors hover:bg-zinc-50 hover:text-[#18181B]"
                     >
                       <UserX size={14} strokeWidth={1.5} />
                       踢下线
@@ -345,7 +376,7 @@ export default function SettingsPanel({ me, toast, onConfigChanged }: Props) {
                       <button
                         type="button"
                         onClick={() => void forget(device)}
-                        className="num h-8 rounded-[3px] bg-[#FF4F00] px-2 text-[11px] font-semibold whitespace-nowrap text-white"
+                        className="num h-8 rounded-lg bg-[#FF4F00] px-2 text-[11px] font-semibold whitespace-nowrap text-white"
                       >
                         确认忘记
                       </button>
@@ -354,7 +385,7 @@ export default function SettingsPanel({ me, toast, onConfigChanged }: Props) {
                         type="button"
                         onClick={() => setConfirmForgetId(device.id)}
                         title="忘记设备（权限一并清掉）"
-                        className="flex h-8 items-center gap-1 rounded-[3px] px-2 text-[12px] text-[#71717A] transition-colors hover:bg-[#FAFAFA] hover:text-[#FF4F00]"
+                        className="flex h-8 items-center gap-1 rounded-lg px-2 text-[12px] text-[#71717A] transition-colors hover:bg-zinc-50 hover:text-[#FF4F00]"
                       >
                         <Trash2 size={14} strokeWidth={1.5} />
                         忘记
@@ -362,11 +393,6 @@ export default function SettingsPanel({ me, toast, onConfigChanged }: Props) {
                     )}
                   </span>
                 </div>
-                {device.userAgent && (
-                  <p className="num mt-1 truncate text-[11px] text-[#A1A1AA]" title={device.userAgent}>
-                    {device.userAgent}
-                  </p>
-                )}
                 <div className="mt-2.5 flex flex-wrap gap-x-5 gap-y-2">
                   <PermissionToggle
                     label="删除全部文件与记录"
@@ -383,33 +409,29 @@ export default function SettingsPanel({ me, toast, onConfigChanged }: Props) {
             ))}
           </ul>
         )}
-        <p className="flex items-start gap-1.5 border-t border-[#E4E4E7] px-4 py-3 text-[12px] leading-relaxed text-[#71717A] sm:px-5">
+        <p className="flex items-start gap-1.5 border-t border-zinc-100 px-4 py-3 text-[12px] leading-relaxed text-[#71717A] sm:px-5">
           <ShieldCheck size={14} strokeWidth={1.5} className="mt-0.5 shrink-0" />
           普通设备默认只能删除自己上传的文件和自己发送的剪贴板记录。授予的权限会被记住，
           会话过期重新配对后仍在；收回立即生效。
         </p>
       </div>
 
-      <p className="num flex items-center gap-1.5 text-[11px] tracking-wide text-[#71717A]">
-        <HardDrive size={13} strokeWidth={1.5} />
-        SETTINGS PERSIST IN SQLITE · RESTART SAFE
-      </p>
     </section>
   );
 }
 
-function SectionTitle({ index, title, hint }: { index: string; title: string; hint: string }) {
+function SectionTitle({ title, hint }: { title: string; hint?: string }) {
   return (
-    <div className="flex items-baseline gap-2.5 border-b border-[#E4E4E7] px-4 py-3 sm:px-5">
-      <span className="num text-[11px] font-semibold tracking-[0.14em] text-[#FF4F00]">{index}</span>
-      <h2 className="text-sm font-semibold">{title}</h2>
-      <span className="ml-auto text-[12px] text-[#71717A]">{hint}</span>
+    <div className="flex items-baseline gap-2.5 border-b border-zinc-100 px-4 py-3.5 sm:px-5">
+      <h2 className="text-[15px] font-semibold text-zinc-900">{title}</h2>
+      {hint && <span className="ml-auto text-xs text-zinc-400">{hint}</span>}
     </div>
   );
 }
 
 function CapacityField({
   label,
+  hint,
   unlimited,
   onUnlimitedChange,
   value,
@@ -418,6 +440,7 @@ function CapacityField({
   onUnitChange,
 }: {
   label: string;
+  hint: string;
   unlimited: boolean;
   onUnlimitedChange: (value: boolean) => void;
   value: string;
@@ -426,10 +449,13 @@ function CapacityField({
   onUnitChange: (unit: Unit) => void;
 }) {
   return (
-    <div>
-      <div className="flex items-center justify-between">
-        <span className="text-[13px] font-medium">{label}</span>
-        <label className="flex cursor-pointer items-center gap-1.5 text-[12px] text-[#71717A]">
+    <div className="flex flex-wrap items-center justify-between gap-3 py-3.5">
+      <div>
+        <p className="text-sm font-medium text-zinc-900">{label}</p>
+        <p className="mt-0.5 text-xs text-zinc-400">{hint}</p>
+      </div>
+      <div className="flex items-center gap-3">
+        <label className="flex cursor-pointer items-center gap-1.5 text-xs text-zinc-500">
           <input
             type="checkbox"
             checked={unlimited}
@@ -438,26 +464,26 @@ function CapacityField({
           />
           不限
         </label>
-      </div>
-      <div className="mt-1.5 flex">
-        <input
-          type="number"
-          min="0"
-          step="any"
-          value={value}
-          disabled={unlimited}
-          onChange={(e) => onValueChange(e.target.value)}
-          className="num h-9 min-w-0 flex-1 rounded-l-[3px] border border-[#E4E4E7] bg-white px-3 text-sm outline-none focus:border-[#18181B] disabled:bg-[#FAFAFA] disabled:text-[#A1A1AA]"
-        />
-        <select
-          value={unit}
-          disabled={unlimited}
-          onChange={(e) => onUnitChange(e.target.value as Unit)}
-          className="num h-9 rounded-r-[3px] border border-l-0 border-[#E4E4E7] bg-white px-2 text-sm outline-none focus:border-[#18181B] disabled:bg-[#FAFAFA] disabled:text-[#A1A1AA]"
-        >
-          <option value="MB">MB</option>
-          <option value="GB">GB</option>
-        </select>
+        <div className="flex w-[180px]">
+          <input
+            type="number"
+            min="0"
+            step="any"
+            value={value}
+            disabled={unlimited}
+            onChange={(e) => onValueChange(e.target.value)}
+            className="num h-9 min-w-0 flex-1 rounded-l-lg border border-zinc-200 bg-white px-3 text-sm outline-none focus:border-zinc-400 disabled:bg-zinc-50 disabled:text-zinc-300"
+          />
+          <select
+            value={unit}
+            disabled={unlimited}
+            onChange={(e) => onUnitChange(e.target.value as Unit)}
+            className="num h-9 w-[64px] rounded-r-lg border border-l-0 border-zinc-200 bg-white px-2 text-sm outline-none focus:border-zinc-400 disabled:bg-zinc-50 disabled:text-zinc-300"
+          >
+            <option value="MB">MB</option>
+            <option value="GB">GB</option>
+          </select>
+        </div>
       </div>
     </div>
   );

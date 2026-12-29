@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-  --color-paper: #fafafa;
+  --color-paper: #f4f4f5;
   --color-panel: #ffffff;
   --color-line: #e4e4e7;
   --color-ink: #18181b;
@@ -40,7 +40,7 @@ body {
   color: #ffffff;
 }
 
-/* 细滚动条，保持工业克制感 */
+/* 细滚动条 */
 * {
   scrollbar-width: thin;
   scrollbar-color: #d4d4d8 transparent;

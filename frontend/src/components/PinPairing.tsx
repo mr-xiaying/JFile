@@ -103,7 +103,7 @@ export default function PinPairing({ onPaired, toast }: Props) {
         </div>
 
         <label className="mt-6 block">
-          <span className="num text-[11px] tracking-[0.14em] text-[#71717A]">DEVICE NAME</span>
+          <span className="text-xs text-zinc-400">设备名称</span>
           <input
             value={deviceName}
             onChange={(e) => setDeviceName(e.target.value)}
