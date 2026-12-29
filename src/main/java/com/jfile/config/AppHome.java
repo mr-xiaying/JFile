@@ -29,6 +29,21 @@ public final class AppHome {
         return result;
     }
 
+    /** 以 JAR 运行时返回 JAR 文件本身；IDE/classes 运行时为空。 */
+    public static java.util.Optional<Path> jarFile() {
+        try {
+            CodeSource codeSource = AppHome.class.getProtectionDomain().getCodeSource();
+            if (codeSource != null && codeSource.getLocation() != null) {
+                Path source = sourcePath(codeSource.getLocation());
+                if (Files.isRegularFile(source)) {
+                    return java.util.Optional.of(source.toAbsolutePath().normalize());
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return java.util.Optional.empty();
+    }
+
     /** 绝对路径原样规范化；相对路径按程序所在目录解析。 */
     public static Path resolve(Path path) {
         return resolve(path, dir());
