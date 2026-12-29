@@ -118,6 +118,11 @@ class DesktopLauncherTest {
         assertTrue(script.contains("-jar \"D:\\我的 程序\\JFile-2.1.0.jar\""));
         assertTrue(script.contains("GetFolderPath('Desktop')"));
         assertEquals("'a''b'", ShortcutService.psQuote("a'b"));
+        // 图标文件名带内容哈希，换图标即换路径，绕开 Windows 图标缓存
+        assertEquals(ShortcutService.contentHash(new byte[]{1, 2, 3}),
+                ShortcutService.contentHash(new byte[]{1, 2, 3}));
+        assertTrue(!ShortcutService.contentHash(new byte[]{1, 2, 3})
+                .equals(ShortcutService.contentHash(new byte[]{4, 5, 6})));
     }
 
     @Test
