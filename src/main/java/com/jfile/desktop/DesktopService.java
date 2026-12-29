@@ -78,6 +78,8 @@ public class DesktopService {
                 return;
             }
             PopupMenu menu = new PopupMenu();
+            // AWT 托盘菜单默认宋体，与系统 UI 脱节；统一微软雅黑
+            menu.setFont(new java.awt.Font("Microsoft YaHei UI", java.awt.Font.PLAIN, 13));
             menu.add(item("打开 JFile 网页", () -> BrowserLauncher.openUrl(localUrl())));
             menu.add(item("显示扫码连接", () -> BrowserLauncher.openUrl(localUrl() + "/?qr=1")));
             menu.add(item("打开数据目录", () -> BrowserLauncher.openDirectory(db.dataDir())));
@@ -100,6 +102,7 @@ public class DesktopService {
 
     private MenuItem item(String label, Runnable action) {
         MenuItem menuItem = new MenuItem(label);
+        menuItem.setFont(new java.awt.Font("Microsoft YaHei UI", java.awt.Font.PLAIN, 13));
         menuItem.addActionListener(e -> {
             try {
                 action.run();
