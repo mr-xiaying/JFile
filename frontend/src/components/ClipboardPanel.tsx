@@ -44,7 +44,7 @@ export default function ClipboardPanel({ items, onSendText, onDelete, onClearAll
 
   return (
     <section>
-      <div className="rounded-[4px] border border-[#E4E4E7] bg-white">
+      <div className="rounded-2xl border border-zinc-200/80 bg-white shadow-sm">
         <textarea
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -58,7 +58,7 @@ export default function ClipboardPanel({ items, onSendText, onDelete, onClearAll
           placeholder="输入文本或代码，Ctrl + Enter 发送；直接 Ctrl + V 粘贴截图自动上传"
           className="num w-full resize-y rounded-t-[4px] bg-white px-4 py-3.5 text-sm leading-relaxed outline-none placeholder:text-[#A1A1AA]"
         />
-        <div className="flex items-center gap-3 border-t border-[#E4E4E7] px-3.5 py-2.5">
+        <div className="flex items-center gap-3 border-t border-zinc-100 px-3.5 py-2.5">
           <span className="num hidden items-center gap-1.5 text-[11px] text-[#71717A] sm:flex">
             <ClipboardPaste size={13} strokeWidth={1.5} />
             CTRL+V 粘贴截图 · CTRL+ENTER 发送
@@ -68,7 +68,7 @@ export default function ClipboardPanel({ items, onSendText, onDelete, onClearAll
             type="button"
             onClick={() => void send()}
             disabled={sending || !draft.trim()}
-            className="ml-auto flex h-9 items-center gap-1.5 rounded-[3px] bg-[#FF4F00] px-3.5 text-[13px] font-semibold text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-35"
+            className="ml-auto flex h-9 items-center gap-1.5 rounded-full bg-zinc-900 px-4 text-[13px] font-semibold text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-35"
           >
             <Send size={14} strokeWidth={1.5} />
             {sending ? '发送中…' : '发送'}
@@ -77,8 +77,8 @@ export default function ClipboardPanel({ items, onSendText, onDelete, onClearAll
       </div>
 
       <div className="mt-5 flex items-baseline justify-between">
-        <h2 className="num text-[12px] font-semibold tracking-[0.14em] text-[#71717A]">
-          HISTORY · {items.length}
+        <h2 className="text-sm font-semibold text-zinc-900">
+          历史记录 <span className="ml-1 font-normal text-zinc-400">{items.length}</span>
         </h2>
         {items.length > 0 && canClearAll &&
           (confirmClear ? (
@@ -88,7 +88,7 @@ export default function ClipboardPanel({ items, onSendText, onDelete, onClearAll
                 setConfirmClear(false);
                 onClearAll();
               }}
-              className="num h-7 rounded-[3px] bg-[#FF4F00] px-2 text-[11px] font-semibold text-white"
+              className="num h-7 rounded-lg bg-[#FF4F00] px-2 text-[11px] font-semibold text-white"
             >
               确认清空
             </button>
@@ -104,31 +104,31 @@ export default function ClipboardPanel({ items, onSendText, onDelete, onClearAll
       </div>
 
       {items.length === 0 ? (
-        <div className="mt-2 rounded-[4px] border border-[#E4E4E7] bg-white px-4 py-10 text-center">
-          <p className="num text-xs tracking-[0.14em] text-[#71717A]">CLIPBOARD EMPTY</p>
-          <p className="mt-2 text-sm text-[#71717A]">在一台设备发送，另一台立刻出现在这里</p>
+        <div className="mt-2 rounded-2xl border border-zinc-200/80 bg-white shadow-sm px-4 py-10 text-center">
+          <p className="text-sm font-medium text-zinc-700">剪贴板还是空的</p>
+          <p className="mt-1.5 text-sm text-zinc-400">在一台设备发送，另一台立刻出现在这里</p>
         </div>
       ) : (
-        <ul className="mt-2 divide-y divide-[#E4E4E7] rounded-[4px] border border-[#E4E4E7] bg-white">
+        <ul className="mt-2 divide-y divide-zinc-100 rounded-2xl border border-zinc-200/80 bg-white shadow-sm">
           {items.map((item) => (
             <li key={item.id} className="px-4 py-3.5">
               <div className="flex items-center gap-2">
                 <span className="num text-[11px] text-[#71717A]">
                   {formatTime(item.createdAt)}
                   {item.sender ? ` · ${item.sender}` : ''}
-                  {item.type === 'image' ? ' · IMAGE' : ''}
+                  {item.type === 'image' ? ' · 图片' : ''}
                 </span>
                 <div className="ml-auto flex items-center gap-1">
                   <button
                     type="button"
                     onClick={() => void copyItem(item)}
-                    className={`num h-7 rounded-[3px] border px-2.5 text-[11px] font-semibold tracking-wide transition-colors ${
+                    className={`num h-7 rounded-lg border px-2.5 text-[11px] font-semibold tracking-wide transition-colors ${
                       copiedId === item.id
                         ? 'border-[#FF4F00] text-[#FF4F00]'
                         : 'border-[#E4E4E7] text-[#71717A] hover:border-[#18181B] hover:text-[#18181B]'
                     }`}
                   >
-                    {copiedId === item.id ? 'COPIED' : 'COPY'}
+                    {copiedId === item.id ? '已复制' : '复制'}
                   </button>
                   {canDelete(item) && (
                   <button
@@ -136,7 +136,7 @@ export default function ClipboardPanel({ items, onSendText, onDelete, onClearAll
                     onClick={() => onDelete(item)}
                     aria-label="删除这条记录"
                     title="删除"
-                    className="flex h-7 w-7 items-center justify-center rounded-[3px] text-[#71717A] hover:bg-[#FAFAFA] hover:text-[#FF4F00]"
+                    className="flex h-7 w-7 items-center justify-center rounded-lg text-[#71717A] hover:bg-zinc-50 hover:text-[#FF4F00]"
                   >
                     <Trash2 size={14} strokeWidth={1.5} />
                   </button>
@@ -153,7 +153,7 @@ export default function ClipboardPanel({ items, onSendText, onDelete, onClearAll
                     <img
                       src={item.imageUrl}
                       alt="剪贴板图片"
-                      className="max-h-64 max-w-full rounded-[3px] border border-[#E4E4E7] object-contain"
+                      className="max-h-64 max-w-full rounded-lg border border-[#E4E4E7] object-contain"
                     />
                   </a>
                 )

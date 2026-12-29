@@ -353,7 +353,7 @@ export default function App() {
   if (authState === 'loading') {
     return (
       <div className="flex min-h-full items-center justify-center">
-        <p className="num text-xs tracking-[0.2em] text-[#71717A]">JFILE LOADING…</p>
+        <p className="text-sm text-zinc-400">加载中…</p>
       </div>
     );
   }
@@ -384,7 +384,7 @@ export default function App() {
         showQr={Boolean(me && (me.hostAdmin || me.canConfigure || !me.authEnabled))}
       />
 
-      <main className="mx-auto max-w-[1120px] px-4 py-5 sm:px-6 sm:py-7">
+      <main className="mx-auto max-w-[1080px] px-4 py-5 sm:px-6 sm:py-7">
         {tab === 'files' ? (
           <FilesPanel
             files={files}
@@ -436,20 +436,18 @@ export default function App() {
           />
         )}
 
-        <footer className="num mt-10 flex flex-wrap items-center justify-between gap-2 border-t border-[#E4E4E7] pt-4 pb-2 text-[11px] tracking-wide text-[#71717A]">
-          <span>JFILE v2 · LAN TRANSFER</span>
+        <footer className="mt-10 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200/70 pt-4 pb-2 text-xs text-zinc-400">
+          <span>JFile · 局域网闪传</span>
           <span>
-            {info ? `${info.hostName} · :${info.port} · ${info.onlineDevices} ONLINE` : ''}
+            {info ? `${info.hostName} · 端口 ${info.port} · ${info.onlineDevices} 台设备在线` : ''}
           </span>
         </footer>
       </main>
 
       {dragging && (
         <div className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center bg-white/70 p-4">
-          <div className="flex h-full w-full items-center justify-center rounded-[4px] border-2 border-dashed border-[#FF4F00]">
-            <p className="num text-sm font-semibold tracking-[0.2em] text-[#FF4F00]">
-              RELEASE TO UPLOAD
-            </p>
+          <div className="flex h-full w-full items-center justify-center rounded-3xl border-2 border-dashed border-[#FF4F00]/70">
+            <p className="text-base font-semibold text-[#FF4F00]">松手即可上传</p>
           </div>
         </div>
       )}

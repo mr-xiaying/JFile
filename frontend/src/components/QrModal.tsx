@@ -41,7 +41,7 @@ export default function QrModal({ info, onClose }: Props) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <h2 className="num text-[13px] font-semibold tracking-[0.14em]">CONNECT DEVICE</h2>
+          <h2 className="text-[15px] font-semibold">扫码连接</h2>
           <button
             type="button"
             onClick={onClose}
